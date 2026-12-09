@@ -1,0 +1,83 @@
+# Part 8 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: .github/ISSUE_TEMPLATE/autonomy-promotion.yml
+# Purpose: Issue form for an autonomy promotion request to the autonomy board (H7); it cannot be filed without evidence.
+# Guidelines: G-A8, G-A14, G-A5
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+name: Autonomy promotion request (H7)
+description: Raise the autonomy level of one task class and scope by exactly one level
+title: "[H7] Promote <task class> for <service> from <level> to <level>"
+labels: ["autonomy-board", "h7"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Promotion goes one level at a time, per task class and scope. Attach the evidence pack
+        (templates/autonomy-board-evidence-pack.md). The autonomy board decides in its monthly session;
+        demotion stays automatic.
+  - type: input
+    id: task_class
+    attributes:
+      label: Task class and scope
+      placeholder: "evidence-assembly · AssetOps releases · F-INT"
+    validations:
+      required: true
+  - type: input
+    id: agent
+    attributes:
+      label: Agent identity and human sponsor
+      placeholder: "evaluation-agent-fint · sponsor @<handle>"
+    validations:
+      required: true
+  - type: dropdown
+    id: levels
+    attributes:
+      label: Current and requested level
+      options:
+        - A0 → A1
+        - A1 → A2
+        - A2 → A3
+        - A3 → A4 (policy exception, governance decision required)
+    validations:
+      required: true
+  - type: input
+    id: envelope_pr
+    attributes:
+      label: Envelope pull request
+      description: Link to the envelope change that implements the promotion
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence at the current level
+      value: |
+        - Runs at current level:
+        - Approved without modification (%):
+        - Severity 1 or 2 incidents attributed to the agent:
+        - Telemetry complete (yes/no, gaps):
+        - Envelope violation attempts:
+        - Replay against historical cases (date, result):
+        - Kill-switch drill (date, result):
+        - Evaluations for current model, prompt and tool versions (link):
+    validations:
+      required: true
+  - type: textarea
+    id: rollback
+    attributes:
+      label: Demotion triggers and rollback
+      description: Confirm the automatic demotion triggers and how the previous envelope version is restored
+    validations:
+      required: true
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Confirmations
+      options:
+        - label: The service owner has reviewed this request
+          required: true
+        - label: The task class contains no irreversible action (those stay with a human)
+          required: true
+        - label: The task class is not agent-written code (code stays at A1 behind a human merge)
+          required: true
+        - label: Budgets and stop conditions are set in the envelope pull request
+          required: true

@@ -1,0 +1,265 @@
+# Part 3 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: .github/workflows/exit-gate-h8a.yml
+# Purpose: Sender exit gate for an artefact transfer (T3) from the integration profile to an
+#          operations instance. Automated checks run first (provenance, SBOM attestation,
+#          immutable repository ID, countersignature present, passport complete); only then does
+#          the transfer owner approve the release job (H8a). The job pushes and attests the bundle.
+# Guidelines: G-F1, G-F2, G-F8, G-L7-3, G-L7-4
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+#
+# Before use: pin every action to a full commit SHA; create one environment per target
+# (transfer-release-ops-ch-saas, -ops-atlantis, -ops-ottalla) with the transfer owner as required
+# reviewer and "Prevent self-review" enabled; set the repository variables AZURE_CLIENT_ID,
+# AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID for the F-INT registry identity (OIDC, no secrets).
+
+name: exit-gate-h8a
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version, for example 3.2.0"
+        required: true
+        type: string
+      image-digest:
+        description: "Digest of the assured image (sha256:...)"
+        required: true
+        type: string
+      target:
+        description: "Receiving operations instance"
+        required: true
+        type: choice
+        options: [ops-ch-saas, ops-atlantis, ops-ottalla]
+      assurance-run-id:
+        description: "Run ID of the F-INT assurance workflow that produced the release evidence"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: exit-gate-${{ inputs.target }}-${{ inputs.version }}
+  cancel-in-progress: false
+
+env:
+  ACR_NAME: daedalusforgefint
+  REGISTRY: daedalusforgefint.azurecr.io
+  IMAGE: daedalusforgefint.azurecr.io/apps/assetops-platform
+  SOURCE_REPO: daedalusforge/assetops-platform
+  SOURCE_REPO_ID: "812345678"
+  SIGNER_WORKFLOW: daedalusforge/assetops-platform/.github/workflows/build.yml
+  MIN_TRUST_LEVEL: TL2
+
+jobs:
+  verify:
+    name: Automated checks before H8a
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read          # download the evidence of the assurance run
+      attestations: read
+      id-token: write        # OIDC login to Azure for registry access
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install the passport checker dependencies
+        run: python -m pip install --quiet jsonschema==4.23.0 pyyaml==6.0.2
+
+      - name: Download release evidence (passport, SBOM, VEX) from the assurance run
+        uses: actions/download-artifact@v4
+        with:
+          name: release-evidence-${{ inputs.version }}
+          path: evidence
+          run-id: ${{ inputs.assurance-run-id }}
+          github-token: ${{ github.token }}
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Registry login
+        run: az acr login --name "$ACR_NAME"
+
+      - name: Verify build provenance and the immutable repository ID
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh attestation verify "oci://${IMAGE}@${{ inputs.image-digest }}" \
+            --repo "$SOURCE_REPO" --signer-workflow "$SIGNER_WORKFLOW" \
+            --format json > provenance.json
+          jq -e --arg id "$SOURCE_REPO_ID" \
+            'all(.[]; .verificationResult.signature.certificate.sourceRepositoryIdentifier == $id)' \
+            provenance.json
+
+      - name: Verify the SBOM attestation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh attestation verify "oci://${IMAGE}@${{ inputs.image-digest }}" \
+            --repo "$SOURCE_REPO" --predicate-type https://cyclonedx.org/bom \
+            --format json > sbom-attestation.json
+
+      - uses: oras-project/setup-oras@v1
+
+      - name: F-INT countersignature present (receivers verify it cryptographically)
+        run: |
+          oras discover --artifact-type application/vnd.cncf.notary.signature \
+            "${IMAGE}@${{ inputs.image-digest }}" --format json > referrers.json
+          jq -e '((.manifests // []) + (.referrers // [])) | length > 0' referrers.json
+
+      - name: Passport complete for T3 and bound to this image
+        run: |
+          python tools/passport_check.py evidence/passport.json --transfer T3 \
+            --schema passport/application-passport.schema.json \
+            --min-trust-level "$MIN_TRUST_LEVEL" \
+            --image-digest "${{ inputs.image-digest }}" \
+            --json-report passport-report.json
+
+      - name: Summary for the transfer owner
+        if: always()
+        run: |
+          {
+            echo "### Exit gate for assetops-platform ${{ inputs.version }} -> ${{ inputs.target }}"
+            echo ""
+            echo "| Check | Result |"
+            echo "|---|---|"
+            echo "| Build provenance and repository ID | $( [ -s provenance.json ] && echo passed || echo failed ) |"
+            echo "| SBOM attestation | $( [ -s sbom-attestation.json ] && echo passed || echo failed ) |"
+            echo "| Countersignature present | $( [ -s referrers.json ] && echo passed || echo failed ) |"
+            echo "| Passport complete (T3, minimum $MIN_TRUST_LEVEL) | $( jq -r 'if .complete then "passed" else "failed" end' passport-report.json 2>/dev/null || echo failed ) |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exit-gate-checks-${{ inputs.version }}-${{ inputs.target }}
+          path: |
+            provenance.json
+            sbom-attestation.json
+            referrers.json
+            passport-report.json
+
+  release:
+    name: Release the transfer (H8a)
+    needs: verify
+    runs-on: ubuntu-latest
+    # Required reviewer = transfer owner; "Prevent self-review" on. The approval is H8a.
+    environment: transfer-release-${{ inputs.target }}
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write   # storage record for push-to-registry; check the actions/attest README
+    outputs:
+      bundle-digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: python -m pip install --quiet pyyaml==6.0.2
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-evidence-${{ inputs.version }}
+          path: evidence
+          run-id: ${{ inputs.assurance-run-id }}
+          github-token: ${{ github.token }}
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - run: az acr login --name "$ACR_NAME"
+
+      - uses: oras-project/setup-oras@v1
+
+      - name: Write the transfer manifest for this target
+        env:
+          VERSION: ${{ inputs.version }}
+          TARGET: ${{ inputs.target }}
+          DIGEST: ${{ inputs.image-digest }}
+        run: |
+          python - <<'PY'
+          import datetime, os, yaml
+          with open("transfer/transfer-manifest.yaml", encoding="utf-8") as fh:
+              m = yaml.safe_load(fh)
+          v, t, d = os.environ["VERSION"], os.environ["TARGET"], os.environ["DIGEST"]
+          m["metadata"]["id"] = f"xfer-assetops-platform-{v}-{t}"
+          m["metadata"]["createdAt"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+          m["metadata"]["exchangeContract"] = f"contracts/daedalusforge-core_to_{t}.md"
+          m["transfer"]["to"]["instance"] = t
+          m["application"]["version"] = v
+          m["application"]["image"] = f"{os.environ['IMAGE']}@{d}"
+          m["bundle"]["reference"] = f"{os.environ['REGISTRY']}/transfer/assetops-platform:{v}-T3-{t}"
+          m["exitGate"]["githubEnvironment"] = f"transfer-release-{t}"
+          m["exitGate"]["record"] = f"ledger://daedalusforge-core/exchange/{os.environ['GITHUB_RUN_ID']}"
+          m["entryGate"]["recordedIn"] = f"evidence ledger of {t}"
+          m["entryGate"]["counterReference"] = m["exitGate"]["record"]
+          m["feedback"]["pair"] = f"{t} -> daedalusforge-core"
+          with open("transfer-manifest.yaml", "w", encoding="utf-8") as fh:
+              yaml.safe_dump(m, fh, sort_keys=False)
+          PY
+
+      - name: Push the transfer bundle (passport, SBOM, VEX, manifest) as one OCI artefact
+        id: push
+        run: |
+          cp evidence/passport.json passport.json
+          cp evidence/sbom.cdx.json sbom.cdx.json
+          cp evidence/vex.openvex.json vex.openvex.json
+          oras push "${REGISTRY}/transfer/assetops-platform:${{ inputs.version }}-T3-${{ inputs.target }}" \
+            --artifact-type application/vnd.factory.transfer.v1 \
+            passport.json:application/vnd.factory.passport.v1+json \
+            sbom.cdx.json:application/vnd.cyclonedx+json \
+            vex.openvex.json:application/vnd.openvex+json \
+            transfer-manifest.yaml:application/vnd.factory.transfer-manifest.v1+yaml \
+            --format json > push.json
+          echo "digest=$(jq -r .digest push.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Attest the bundle with the passport as predicate
+        uses: actions/attest@v4
+        with:
+          subject-name: ${{ env.REGISTRY }}/transfer/assetops-platform
+          subject-digest: ${{ steps.push.outputs.digest }}
+          predicate-type: https://factory.example/passport/v1
+          predicate-path: passport.json
+          push-to-registry: true
+
+      - name: Sender exchange record (hand to your evidence-ledger client)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/approvals" > approvals.json
+          jq -n \
+            --arg id "ledger://daedalusforge-core/exchange/${{ github.run_id }}" \
+            --arg to "${{ inputs.target }}" \
+            --arg version "${{ inputs.version }}" \
+            --arg image "${{ inputs.image-digest }}" \
+            --arg bundle "${{ steps.push.outputs.digest }}" \
+            --arg run "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --slurpfile approvals approvals.json \
+            '{record: $id, side: "sender", transferPoint: "T3", from: "daedalusforge-core", to: $to,
+              product: "assetops-platform", version: $version, imageDigest: $image, bundleDigest: $bundle,
+              decision: "H8a", approvals: $approvals[0], run: $run, at: $at}' > sender-record.json
+          sha256sum sender-record.json | tee sender-record.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sender-record-${{ inputs.version }}-${{ inputs.target }}
+          path: |
+            sender-record.json
+            sender-record.sha256
+            transfer-manifest.yaml

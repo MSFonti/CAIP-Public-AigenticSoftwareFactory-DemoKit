@@ -1,0 +1,141 @@
+# Part 8 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: factory/operating-model.yaml
+# Purpose: DaedalusForge's factory operating model as code - teams, roles with holder and deputy,
+#          exactly one accountable team per layer, decision rights, agent sponsors and cadences.
+# Guidelines: G-L1-6, G-L1-7, G-L2-5, G-A8, G-A14, G-L13-2
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+#
+# DaedalusForge and all names are fictional. Replace holders, deputies and agents with your own.
+# Change this file only by pull request; CODEOWNERS: governance (GOV). Validate with
+#   python tools/check_operating_model.py factory/operating-model.yaml --cadences factory/cadences.yaml
+apiVersion: factory.example/v1
+kind: OperatingModel
+metadata:
+  name: daedalusforge-factory-operating-model
+  version: 1.2.0                  # MAJOR: new accountable team or decision owner; MINOR: new role or cadence; PATCH: names, wording
+  owner: GOV
+  programmeMonth: 12              # fictional; M0 = programme start
+  reviewCycleDays: 90
+
+teams:                            # the eleven actors of the reference model
+  GOV:  {name: Governance board and GRC office, lead: Daniel Frei, deputy: Aylin Demir}
+  CFT:  {name: Cloud foundation, lead: Head of Cloud Foundation, deputy: Senior cloud engineer (identity)}
+  PET:  {name: Platform engineering, lead: Mara Keller, deputy: Platform engineering lead for golden paths}
+  AIE:  {name: AI enablement, lead: Head of AI enablement, deputy: Senior AI engineer (evaluation)}
+  SEC:  {name: Security engineering, lead: Aylin Demir, deputy: Security architect}
+  SOC:  {name: Security operations, lead: SOC lead, deputy: SOC shift lead}
+  SRE:  {name: Site reliability engineering, lead: Sofia Brunner, deputy: Senior SRE (on-call coordinator)}
+  PRD:  {name: Product teams, lead: one tech lead per product team, deputy: product owner per product team}
+  EXT:  {name: Partners and suppliers, contractOwner: GOV}
+  AGT:  {name: AI agents, accountable: never, sponsorRequired: true}
+  MSGH: {name: Microsoft and GitHub (provider), role: supplies services}
+
+productTeams:                     # five of eight onboarded at month 12
+  - {id: scheduling, lead: Jonas Weber, repo: daedalusforge/assetops-scheduling, wave: pilot}
+  - {id: copilot, lead: Tech lead AssetOps Copilot, repo: daedalusforge/assetops-copilot, wave: wave-1}
+  - {id: platform, lead: Tech lead AssetOps platform, repo: daedalusforge/assetops-platform, wave: wave-1}
+  - {id: team-4, lead: Tech lead product team 4, wave: wave-1}
+  - {id: team-5, lead: Tech lead product team 5, wave: wave-2}
+  - {id: document-intake, lead: Tech lead document intake, wave: wave-3}
+  - {id: team-7, lead: Tech lead product team 7, wave: wave-3}
+  - {id: team-8, lead: Tech lead product team 8, wave: wave-4}
+
+roles:
+  executiveSponsor:       {team: GOV, holder: Daniel Frei, deputy: Aylin Demir, decides: [phase-gate, budget]}
+  factoryProductOwner:    {team: PET, holder: Mara Keller, deputy: Luca Rossi}
+  autonomyBoard:
+    team: GOV
+    holder: Aylin Demir           # chair
+    deputy: Daniel Frei
+    members: [SEC, SRE, AIE, PET]
+    quorum: [SEC, SRE]            # a security and an operations perspective must be present
+    decides: [H7]
+  ipOwner:                {team: GOV, holder: Daniel Frei, deputy: Aylin Demir, decides: [H9]}
+  productComplianceOwner: {team: GOV, holder: Luca Rossi, deputy: Aylin Demir}
+  psirtLead:              {team: SEC, holder: Aylin Demir, deputy: Security architect}
+  integrationLead:        {team: PET, holder: Luca Rossi, deputy: Senior assurance engineer}
+  sreLead:                {team: SRE, holder: Sofia Brunner, deputy: Senior SRE (on-call coordinator)}
+  envelopeOwners:         {build: PET, operations: SRE, security: SEC}
+  serviceOwners:          {source: services/*.yaml, decides: [H4, H5]}
+
+accountability:                   # exactly one accountable team per layer
+  L1: GOV                         # Governance, risk and compliance
+  L2: CFT                         # Foundation and identity
+  L3: PET                         # Developer experience and internal developer platform
+  L4: PRD                         # Intent and knowledge
+  L5: PRD                         # Agentic build
+  L6: PET                         # Quality gates
+  L7: SEC                         # Software supply chain
+  L8: PET                         # Integration and partner collaboration
+  L9: PET                         # Delivery and runtime
+  L10: SRE                        # Operations
+  L11: SOC                        # SecOps and posture
+  L12: AIE                        # Agent governance
+  L13: PET                        # Measurement and improvement
+
+decisionRights:
+  H1: PRD/product-owner           # specification approved
+  H2: PRD/second-reviewer         # human merge; never the requester of an agent pull request
+  H3: SEC                         # new component admitted
+  H4: serviceOwners               # release approved
+  H5: serviceOwners               # irreversible operation
+  H6: GOV                         # risk accepted
+  H7: autonomyBoard               # autonomy promotion and envelope change
+  H8a: PRD/transfer-owner         # transfer released by the sender
+  H8b: receiving-service-owner    # transfer accepted by the receiver
+  H9: ipOwner                     # IP leaves the organisation
+
+separations:
+  agentPullRequestRequesterNeverApproves: true
+  killSwitchHolder: SOC           # never the agent's sponsor
+  autonomyBoardQuorum: [SEC, SRE]
+
+machineApprovals:                 # GitHub Copilot code review approvals (GA since 28 Oct 2026, off by default)
+  copilotCodeReviewApprovals:
+    enabled: false
+    countsAsSecondHumanReview: false
+    allowedPaths: []              # the autonomy board may later allow e.g. docs/** only
+
+agents:                           # every agent has its own identity and a human sponsor
+  - id: copilot-cloud-agent-scheduling
+    identity: GitHub Copilot cloud agent
+    sponsor: Jonas Weber
+    envelopeOwner: PET
+    taskClasses: {code-change: A1}                # stays at A1: the human merge (H2) decides
+  - id: copilot-code-review
+    identity: GitHub Copilot code review
+    sponsor: Mara Keller
+    envelopeOwner: PET
+    taskClasses: {review-comments: A3}            # comments only; approvals are off
+  - id: evaluation-agent-fint
+    identity: Microsoft Entra Agent ID
+    sponsor: Luca Rossi
+    envelopeOwner: SEC
+    taskClasses: {evaluation-runs: A3, trust-level-draft: A1, evidence-assembly: A2}
+  - id: sre-agent-assetops-saas
+    identity: Azure SRE Agent (managed identity; Entra Agent ID in preview)
+    sponsor: Sofia Brunner
+    envelopeOwner: SRE
+    taskClasses: {triage: A3, scale-out: A3, reversible-mitigation: A3, database-restore: A1}   # restore stops at H5
+  - id: governance-agent
+    identity: Microsoft Entra Agent ID
+    sponsor: Head of AI enablement
+    envelopeOwner: SEC
+    taskClasses: {promotion-proposal: A1, automatic-demotion: A3, access-review-preparation: A3}
+  - id: insights-agent
+    identity: Microsoft Entra Agent ID
+    sponsor: Mara Keller
+    envelopeOwner: PET
+    taskClasses: {team-reports: A3}               # team and system level only, never individual rankings
+
+cadences:                         # details per cadence in factory/cadences.yaml
+  - {id: automatic-demotion, every: continuous, chair: SOC}
+  - {id: flow-review, every: week, chair: factoryProductOwner}
+  - {id: autonomy-board, every: month, chair: autonomyBoard}
+  - {id: finops-review, every: month, chair: executiveSponsor}
+  - {id: risk-review, every: month, chair: executiveSponsor}
+  - {id: ip-review, every: quarter, chair: ipOwner}
+  - {id: guideline-review, every: quarter, chair: factoryProductOwner}
+  - {id: access-review, every: quarter, chair: CFT}
+  - {id: status-recheck, after: [Microsoft Ignite, GitHub Universe], chair: factoryProductOwner}
+  - {id: phase-gate, after: [P0, P1, pilot, each-wave], chair: executiveSponsor}

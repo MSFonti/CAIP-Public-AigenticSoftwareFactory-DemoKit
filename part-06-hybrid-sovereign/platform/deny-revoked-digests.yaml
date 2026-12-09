@@ -1,0 +1,66 @@
+# Part 6 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: platform/deny-revoked-digests.yaml
+# Purpose: Gatekeeper ConstraintTemplate and Constraint that deny any Pod using a revoked image digest on
+#          AKS on Azure Local (disconnected). Complements signature admission with Ratify: a valid
+#          signature does not help a release that DaedalusForge's PSIRT has revoked.
+#          scripts/apply-revocation.sh rewrites spec.parameters.digests of the Constraint.
+# Guidelines: G-L7-4, G-S4
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+#
+# Assumes images are referenced by digest (enforce that with a separate "require digest" constraint);
+# a tag-only reference cannot be matched against the revocation list.
+# Apply: kubectl apply -f platform/deny-revoked-digests.yaml
+apiVersion: templates.gatekeeper.sh/v1
+kind: ConstraintTemplate
+metadata:
+  name: k8sdenyrevokeddigests
+  annotations:
+    description: "Denies Pods whose container images use a digest from the signed revocation list."
+spec:
+  crd:
+    spec:
+      names:
+        kind: K8sDenyRevokedDigests
+      validation:
+        openAPIV3Schema:
+          type: object
+          properties:
+            digests:
+              type: array
+              items:
+                type: string
+  targets:
+    - target: admission.k8s.gatekeeper.sh
+      rego: |
+        package k8sdenyrevokeddigests
+
+        containers[c] {
+          c := input.review.object.spec.containers[_]
+        }
+        containers[c] {
+          c := input.review.object.spec.initContainers[_]
+        }
+        containers[c] {
+          c := input.review.object.spec.ephemeralContainers[_]
+        }
+
+        violation[{"msg": msg}] {
+          c := containers[_]
+          d := input.parameters.digests[_]
+          endswith(c.image, concat("@", ["", d]))
+          msg := sprintf("image %v is revoked by the DaedalusForge PSIRT revocation list (%v)", [c.image, d])
+        }
+---
+apiVersion: constraints.gatekeeper.sh/v1beta1
+kind: K8sDenyRevokedDigests
+metadata:
+  name: ottalla-revoked-digests
+spec:
+  enforcementAction: deny
+  match:
+    kinds:
+      - apiGroups: [""]
+        kinds: ["Pod"]
+    excludedNamespaces: ["kube-system", "gatekeeper-system"]
+  parameters:
+    digests: []

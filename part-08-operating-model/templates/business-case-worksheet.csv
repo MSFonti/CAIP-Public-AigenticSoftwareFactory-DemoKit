@@ -1,0 +1,16 @@
+driver_type,driver,metric_id,unit,baseline_value,current_value,volume_per_year,unit_value_chf,annual_effect_chf_low,annual_effect_chf_high,attribution,source,owner,notes
+cost,Copilot seats or Copilot access,,CHF per year,<value>,<value>,,,<value>,<value>,factory,GitHub billing,GOV-finance,Licence model per GitHub Enterprise agreement
+cost,AI credits beyond included usage,cost.ai_credits_per_merged_change,AI credits,<value>,410,<merged changes per year>,<CHF per credit>,<value>,<value>,factory,GitHub billing usage report,GOV-finance,Paid usage is on by default; budgets before rollout
+cost,GitHub Code Security and Secret Protection,,CHF per year,<value>,<value>,,,<value>,<value>,factory,GitHub billing,SEC,Licensed per active committer
+cost,Actions minutes and runners,,CHF per year,<value>,<value>,,,<value>,<value>,factory,GitHub billing,PET,
+cost,Azure consumption (Foundry tokens; API Management; Monitor and Sentinel ingestion; Defender plans),cost.cloud_cost_per_product,CHF per month,<value>,<value>,12,,<value>,<value>,factory,Microsoft Cost Management by product tag,GOV-finance,
+cost,Platform engineering and AI enablement capacity,,FTE,<value>,<value>,,<internal FTE cost>,<value>,<value>,factory,Staffing plan,executive sponsor,
+cost,Training and community time,people.skills_coverage,hours,<value>,<value>,,<internal hour cost>,<value>,<value>,factory,Training plan,AIE,
+benefit,Shorter lead time,flow.lead_time,days (median),9.5,4,<changes per year>,<value of one day earlier per change>,<value>,<value>,shared,Deployment records,PET,Fictional DaedalusForge values; use your own baseline
+benefit,Less waiting at human decisions,flow.decision_wait,hours (median),<value>,<value>,<decisions per year>,<internal hour cost>,<value>,<value>,factory,Pull request timeline,PET,
+benefit,Fewer failed changes,flow.change_fail_rate,percent,14,11,<deployments per year>,<cost per failed change>,<value>,<value>,shared,Deployment and incident records,SRE,Fictional DaedalusForge values
+benefit,Fewer findings after acceptance,quality.findings_after_acceptance,findings per release,6,2,<releases per year>,<cost per finding>,<value>,<value>,factory,Issues and incident records,SEC,Fictional DaedalusForge values
+benefit,Faster recovery,flow.recovery_time,hours (median),<value>,<value>,<incidents per year>,<cost per incident hour>,<value>,<value>,shared,Incident records,SRE,
+benefit,Lower audit evidence effort,,hours per audit request,<value>,<value>,<requests per year>,<internal hour cost>,<value>,<value>,factory,Audit log of requests,GOV,Record hours before the pilot
+benefit,Faster access revocation,ip.time_to_revoke,days (median),9,0,<leavers and suppliers per year>,qualitative,,,factory,Entra ID and GitHub audit log,SOC,Risk reduction - report qualitatively
+counter,Review hours per reviewer,people.review_hours,hours per week (median),5.5,7.0,<reviewers>,<internal hour cost>,<value>,<value>,factory,Pull request timeline and survey,PET,Rising load reduces the net benefit - subtract it

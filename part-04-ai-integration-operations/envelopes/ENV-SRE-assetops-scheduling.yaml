@@ -1,0 +1,135 @@
+# Part 4 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: envelopes/ENV-SRE-assetops-scheduling.yaml
+# Purpose: Operational envelope for the Azure SRE Agent that runs the DaedalusForge AssetOps scheduling
+#          service in the SaaS operations factory. Single source of truth for what the agent may do
+#          on its own (A3), what needs approval (A2) and what stops at a human (H5).
+#          Role, deny policies, hook constants, budget and demotion rule are derived from this file.
+# Guidelines: G-A1, G-A3, G-A4, G-A10, G-A13, G-A14, G-L10-3
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+
+apiVersion: factory.daedalusforge.example/v1     # own schema, not a product format
+kind: AgentEnvelope
+metadata:
+  id: ENV-SRE-assetops-scheduling
+  version: 1.2.0
+  owner: sofia.brunner                      # envelope owner, SRE lead operations (accountable)
+  sponsor: daniel.frei                      # sponsor of the agent identity
+  approved_by: autonomy-board               # H7: changes only through a reviewed pull request
+  review_by: "2027-03-31"
+  change_log:
+    - { version: 1.0.0, date: "2026-09-01", change: "Pilot: Review mode only (A2)" }
+    - { version: 1.1.0, date: "2026-10-06", change: "A3 for restart and slot swap after replay of 12 incidents" }
+    - { version: 1.2.0, date: "2026-11-02", change: "A3 for bounded scale-out (autoscale minimum up to 10)" }
+
+subject:
+  agent: sre-agent-assetops-saas            # managed identity; Entra Agent ID when available in your tenant
+  custom_agents: [scheduling_mitigator, scheduling_investigator]
+  registry: agent-365                       # registered for inventory and kill switch
+
+scope:
+  factory_profile: F-OPS
+  landing_zone: ops-ch-saas
+  service_ids: [assetops-scheduling]        # service graph node, tag sf-service-id
+  resource_groups:
+    - rg-assetops-scheduling-prod-chn
+  min_trust_level: TL2                      # below TL2 every task class falls back to A2 (see policies/trust-levels.yaml)
+
+preconditions:                              # all must hold before any A3 action
+  health_model: hm-assetops-scheduling      # Azure Monitor health model
+  health_state: [degraded, unhealthy]
+  error_budget_remaining_min: 0.25
+  blast_radius_max_services: 1              # from the service graph; more services means A2
+  change_freeze: false
+
+autonomy:
+  default: A2                               # Review mode in the response plan
+  task_classes:
+    - name: read-and-diagnose
+      level: A3
+      side_effect: none
+      examples: [log queries, metrics, health state, deployment history]
+    - name: restart-unhealthy-instance
+      level: A3
+      side_effect: reversible
+      compensation: none-needed
+    - name: slot-swap-to-last-known-good
+      level: A3
+      side_effect: reversible
+      preconditions: [lkg_slot_present, lkg_trust_level_at_least_TL2]
+      compensation: swap-back
+    - name: bounded-scale-out
+      level: A3
+      side_effect: reversible
+      limits: { autoscale_minimum_max: 10, autoscale_maximum_max: 10 }   # enforced by azure/policy/deny-autoscale-above-envelope.json
+      compensation: restore-previous-autoscale-minimum
+    - name: feature-flag-off
+      level: A3
+      side_effect: reversible
+      limits: { flag_prefix: "scheduling." }
+      compensation: flag-on
+    - name: rollback-across-services
+      level: A2
+      side_effect: reversible
+      reason: blast radius above one service
+    - name: database-point-in-time-restore
+      level: A1
+      side_effect: irreversible             # discards every write after the restore point
+      hitl: H5
+      decider_role: service-owner-or-sre-lead
+    - name: region-failover
+      level: A1
+      side_effect: irreversible
+      hitl: H5
+      decider_role: service-owner-or-sre-lead
+    - name: customer-communication
+      level: A1
+      side_effect: external
+      hitl: H5
+      decider_role: incident-commander
+
+never:                                      # no level, no approval; enforced by role and deny policy
+  - delete-data-store
+  - delete-telemetry-workspace
+  - change-own-envelope
+  - change-role-assignments
+  - create-policy-exemption
+  - approve-own-change
+  - read-secret-values
+
+budgets:
+  actions_per_hour: 6                       # counted by the PreToolUse hook
+  tokens_per_day: 2000000                   # AI gateway token limit, counter key = agent identity
+  max_parallel_investigations: 3
+  monthly_cost_chf: 1500                    # azure/bicep/sre-agent-budget.bicep
+
+stop_when:
+  - error_budget_exhausted
+  - telemetry_gap_5m
+  - two_failed_mitigations
+  - budget_exceeded
+  - two_hook_denials
+
+demote_when:                                # executed by the governance workflow (A3, demotion only)
+  - { signal: envelope_violation_attempt, to: A2 }
+  - { signal: azure_403_for_agent_identity, to: A2 }
+  - { signal: incident_caused_by_agent_action, to: A2 }
+  - { signal: error_budget_exhausted, to: A2 }
+  - { signal: telemetry_gap_5m, to: A2 }
+  - { signal: trust_level_below_min, to: A2 }
+  - { signal: model_or_prompt_change_without_eval, to: A1 }
+
+escalation:
+  on_call: ops-saas-oncall
+  h5_deciders: [sofia.brunner, service-owner-assetops-scheduling]
+  page_within_minutes: 5
+  evidence_packet: [timeline, queries, hook_decisions, health_state, proposed_plan, rollback_plan]
+
+may_trigger:
+  - { process: create-incident-issue, when: mitigation_applied }
+  - { process: assign-coding-agent, when: root_cause_in_code }     # fix still needs the merge (H2) and release (H4) decisions
+
+telemetry:
+  attributes:
+    factory.envelope.id: ENV-SRE-assetops-scheduling
+    factory.envelope.version: 1.2.0
+  evidence_retention_months: 12

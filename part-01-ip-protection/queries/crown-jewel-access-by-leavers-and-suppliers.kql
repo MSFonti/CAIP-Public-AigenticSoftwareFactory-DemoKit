@@ -1,0 +1,58 @@
+// Part 1 · The AI-Driven Software Factory on Microsoft · Starter Kit
+// File: queries/crown-jewel-access-by-leavers-and-suppliers.kql
+// Purpose: Microsoft Sentinel scheduled analytics rule. Alerts when a leaver or supplier identity
+//          clones, fetches or downloads a crown-jewel repository, and flags crown-jewel reads by
+//          credentials without a user actor (for example deploy keys) for review.
+// Guidelines: G-IP7, G-IP2
+// Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+//
+// Inputs:
+//   - GitHub enterprise audit log with Git events, streamed or collected into the workspace.
+//     Default table: GitHubAuditLogsV2_CL (GitHub Enterprise Audit Log connector, Codeless Connector
+//     Framework). Map the columns in GitHubAudit() to your table if they differ.
+//   - Watchlist 'ip-register' from scripts/ip_register.py (SearchKey = repository, owner/name).
+//   - Watchlist 'leavers-and-suppliers' (SearchKey = identity), see queries/leavers-and-suppliers.csv.
+// Rule settings: run every 1 hour, look back 1 hour, alert per row, entity Account = Actor.
+let lookback = 1h;
+let GitHubAudit = () {
+    GitHubAuditLogsV2_CL
+    | extend
+        Action  = tostring(column_ifexists("action", "")),
+        Actor   = tostring(column_ifexists("actor", "")),
+        Repo    = tostring(column_ifexists("repo", column_ifexists("repository", ""))),
+        ActorIp = tostring(column_ifexists("actor_ip", "")),
+        Ua      = tostring(column_ifexists("user_agent", "")),
+        Programmatic = tostring(column_ifexists("programmatic_access_type", ""))
+    | project TimeGenerated, Action, Actor, Repo, ActorIp, Ua, Programmatic
+};
+let ReadActions = dynamic(["git.clone", "git.fetch", "repo.download_zip"]);
+let CrownJewels = _GetWatchlist('ip-register')
+    | where tostring(treated_as_crown_jewel) =~ "true"
+    | project Repo = tostring(SearchKey), IpLevel = tostring(ip_level), OwnerTeam = tostring(owner_team);
+let Watched = _GetWatchlist('leavers-and-suppliers')
+    | extend WatchFrom = todatetime(watch_from), WatchUntil = todatetime(watch_until)
+    | where now() between (WatchFrom .. WatchUntil)
+    | project Actor = tostring(SearchKey), IdentityType = tostring(identity_type),
+              Organisation = tostring(organisation), CaseId = tostring(case_id);
+let Reads = GitHubAudit()
+    | where TimeGenerated > ago(lookback)
+    | where Action in (ReadActions)
+    | join kind=inner CrownJewels on Repo;
+// Signal 1: a watched leaver or supplier identity reads a crown jewel
+let ByWatched = Reads
+    | join kind=inner Watched on Actor
+    | summarize Reads = count(), Repos = make_set(Repo, 20), Actions = make_set(Action, 5),
+                Ips = make_set(ActorIp, 10), FirstSeen = min(TimeGenerated), LastSeen = max(TimeGenerated)
+                by Actor, IdentityType, Organisation, CaseId
+    | extend Signal = "crown-jewel read by watched leaver or supplier identity", Severity = "High";
+// Signal 2: a crown jewel is read by a credential without a user actor (deploy key or similar)
+let NoUser = Reads
+    | where isempty(Actor) or Programmatic has "deploy"
+    | summarize Reads = count(), Repos = make_set(Repo, 20), Actions = make_set(Action, 5),
+                Ips = make_set(ActorIp, 10), FirstSeen = min(TimeGenerated), LastSeen = max(TimeGenerated)
+                by Actor = iff(isempty(Actor), "<no user actor>", Actor)
+    | extend IdentityType = "non-user credential", Organisation = "", CaseId = "",
+             Signal = "crown-jewel read without a user actor – check deploy keys", Severity = "Medium";
+union ByWatched, NoUser
+| project LastSeen, Severity, Signal, Actor, IdentityType, Organisation, CaseId, Reads, Repos, Actions, Ips, FirstSeen
+| order by Severity asc, LastSeen desc

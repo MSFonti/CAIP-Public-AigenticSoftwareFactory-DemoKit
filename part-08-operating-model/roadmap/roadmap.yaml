@@ -1,0 +1,79 @@
+# Part 8 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: roadmap/roadmap.yaml
+# Purpose: Roadmap in programme months (M0 = programme start): phases, milestones, waves, autonomy per task class
+#          and DaedalusForge's story beats. Same months as Part 5: pilot at M7, wave 1 go-live at M9.5.
+# Guidelines: G-L1-7, G-L13-4, G-A8
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+apiVersion: factory.example/v1
+kind: Roadmap
+metadata:
+  version: 2.0.0                  # 2.0.0 = month-12 replan for waves 3 and 4 (fictional)
+  owner: PET
+  unit: programme-month
+  calibration: All durations are illustrative; recalibrate after the pilot.
+
+phases:
+  - id: P0
+    name: Establish
+    start: 0
+    end: 4.5
+    lead: [GOV, CFT, PET]
+    scope: [operating model 1.0, policy and AI policy, landing zone, identities and agent identities, GitHub enterprise configuration, budgets]
+    exitGate: P0-to-P1
+  - id: P1
+    name: Enable
+    start: 3
+    end: 8
+    lead: [PET, AIE, SEC, SOC, SRE]
+    scope: [golden paths, agent catalogue with envelopes at A0 and A1, signed reference pipeline, detections and kill switch, observability (until M9), training]
+    exitGate: P1-to-pilot
+  - id: measurement
+    name: Measurement baseline
+    start: 3
+    end: 7
+    lead: [PET, AIE]
+    scope: [instrument deployment and incident records from M3, instrument pull request data from M3, freeze baseline window M5-M6]
+  - id: P2
+    name: Onboard
+    start: 7
+    end: 12
+    lead: [PRD, PET, AIE]
+    scope: [pilot M7-M9.5, wave 1 from M9.5, wave 2 and first partners M9.5-M12]
+    exitGate: pilot-to-wave-1
+  - id: P3-P5
+    name: Run and improve
+    start: 7
+    end: null                     # continuous
+    lead: [PRD, SRE, SOC, GOV, PET, AIE]
+    scope: [change flow, operate, govern and improve with the four cadences]
+
+milestones:
+  - {id: baseline-frozen, month: 7, text: Baseline baseline-m5-m6 frozen and tagged}
+  - {id: pilot-start, month: 7, text: Pilot start with product team scheduling}
+  - {id: wave-1-go-live, month: 9.5, text: Wave 1 go-live}
+  - {id: month-12-review, month: 12, text: Baseline versus month-12 review; decision on waves 3 and 4}
+
+waves:
+  - {id: pilot, start: 7, teams: [scheduling], entryGate: P1-to-pilot}
+  - {id: wave-1, start: 9.5, teams: [copilot, platform, team-4], entryGate: pilot-to-wave-1}
+  - {id: wave-2, start: 11, teams: [team-5], partners: [Fabrikam, Litware], entryGate: wave-to-next-wave}
+  - {id: wave-3, start: 13, teams: [document-intake, team-7], entryGate: wave-to-next-wave, status: planned}
+  - {id: wave-4, start: 16, teams: [team-8], entryGate: wave-to-next-wave, status: planned}
+
+autonomyByTaskClass:              # one level at a time per task class, never per agent
+  - {taskClass: code-change, path: [{level: A1, from: 7}], note: stays at A1 - human merge (H2)}
+  - {taskClass: review-comments, path: [{level: A1, from: 7}, {level: A3, from: 9}]}
+  - {taskClass: evidence-assembly, path: [{level: A1, from: 7}, {level: A2, from: 9}, {level: A3, from: 12}]}
+  - {taskClass: triage, path: [{level: A0, from: 6}, {level: A1, from: 6.5}, {level: A2, from: 7}, {level: A3, from: 7.5}], note: A0 and A1 in pre-production}
+  - {taskClass: reversible-mitigation, path: [{level: A0, from: 6}, {level: A2, from: 7}, {level: A3, from: 8}], note: includes scale-out; A3 only after SOP replay and kill-switch drill}
+  - {taskClass: database-restore, path: [{level: A1, from: 8}], note: irreversible - stays with a human (H5)}
+
+daedalusforgeStoryBeats:                # fictional; links the roadmap to the series
+  - {part: 1, months: "0-1", beat: Near miss with a supplier token; IP register and same-day offboarding}
+  - {part: 2, months: "1-3", beat: Spec-driven delivery in the scheduling team}
+  - {part: 3, months: "3", beat: Three factory profiles and the application passport}
+  - {part: 5, months: "1-7", beat: Platform build behind the pilot}
+  - {part: 4, months: "7-8", beat: Release 3.4 through F-INT; SRE agent at A3}
+  - {part: 7, months: "9.5-12", beat: Federation with partners and customers}
+  - {part: 6, months: "10-12", beat: Ottalla edition disconnected on Azure Local}
+  - {part: 8, months: "12", beat: Month-12 review and next waves}

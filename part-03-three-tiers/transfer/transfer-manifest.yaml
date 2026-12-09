@@ -1,0 +1,82 @@
+# Part 3 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: transfer/transfer-manifest.yaml
+# Purpose: Manifest of one artefact transfer (T3) from the integration profile in daedalusforge-core
+#          to the operations instance ops-ch-saas. Travels inside the signed transfer bundle
+#          next to the passport; both gates read it. One manifest per transfer, never reused.
+# Guidelines: G-F2, G-F3, G-F8, G-F18
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+
+apiVersion: factory.example/v1
+kind: TransferManifest
+metadata:
+  id: xfer-assetops-platform-3.2.0-ops-ch-saas
+  createdAt: "2027-03-15T09:40:00Z"
+  exchangeContract: contracts/daedalusforge-core_to_ops-ch-saas.md   # one contract per instance pair
+
+transfer:
+  point: T3                         # artefact transfer: operational responsibility changes hands
+  from:
+    instance: daedalusforge-core
+    profile: F-INT
+    exitGateWorkflow: daedalusforge/assetops-platform/.github/workflows/exit-gate-h8a.yml
+  to:
+    instance: ops-ch-saas
+    profile: F-OPS
+    entryGate: scripts/entry-gate-h8b.sh   # runs on the receiver's isolated intake runner
+
+application:
+  product: assetops-platform
+  version: 3.2.0
+  image: daedalusforgefint.azurecr.io/apps/assetops-platform@sha256:913ed050a994e566131259cf1d416427fa9d980526e2d917dea061ed930115d0
+  sourceRepository: daedalusforge/assetops-platform
+  sourceRepositoryId: "812345678"   # immutable ID; the receiver decides on this, not on the name
+
+bundle:
+  reference: daedalusforgefint.azurecr.io/transfer/assetops-platform:3.2.0-T3-ops-ch-saas
+  mediaTypes:
+    passport: application/vnd.factory.passport.v1+json
+    sbom: application/vnd.cyclonedx+json
+    vex: application/vnd.openvex+json
+    manifest: application/vnd.factory.transfer-manifest.v1+yaml
+  files:
+    - {path: passport.json, role: passport}
+    - {path: sbom.cdx.json, role: sbom}
+    - {path: vex.openvex.json, role: vex}
+    - {path: transfer-manifest.yaml, role: manifest}
+
+requiredEvidence:
+  attestations:
+    - predicateType: https://slsa.dev/provenance/v1
+      subject: image
+      signerWorkflow: daedalusforge/assetops-platform/.github/workflows/build.yml
+    - predicateType: https://cyclonedx.org/bom
+      subject: image
+    - predicateType: https://factory.example/passport/v1
+      subject: bundle
+  countersignature:
+    format: notation
+    trustedIdentity: "x509.subject: CN=DaedalusForge F-INT Release Signing, O=DaedalusForge AG, L=Zurich, ST=ZH, C=CH"
+  passport:
+    schema: passport/application-passport.schema.json
+    minimumTrustLevel: TL2
+    openActivelyExploited: 0
+
+exitGate:                            # sender side, prepares and records H8a
+  decision: H8a
+  decidedBy: transfer owner (Head of Integration and Assurance)
+  githubEnvironment: transfer-release-ops-ch-saas
+  automatedChecks: [provenance, sbom-attestation, repository-id, countersignature-present, passport-complete]
+  record: ledger://daedalusforge-core/exchange/2027-03-15-0007   # pre-allocated before H8a
+
+entryGate:                           # receiver side, prepares and records H8b
+  decision: H8b
+  decidedBy: acceptance owner (SRE lead, ops-ch-saas)
+  automatedChecks: [provenance, repository-id, sbom-attestation, passport-attestation, bundle-digests, own-vulnerability-policy, passport-complete]
+  receiverPolicies: own admission policy and own envelopes; sender envelopes are proposals only (H7)
+  onFailure: quarantine              # trust level TL0 in the receiver until the sender re-issues
+  recordedIn: evidence ledger of ops-ch-saas   # the receiver record references the sender record by hash
+  counterReference: ledger://daedalusforge-core/exchange/2027-03-15-0007
+
+feedback:
+  contract: contracts/feedback-contract.yaml
+  pair: ops-ch-saas -> daedalusforge-core

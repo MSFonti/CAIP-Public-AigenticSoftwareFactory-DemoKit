@@ -1,0 +1,230 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://factory.example/schemas/application-passport/v1.json",
+  "$comment": "Part 3 · The AI-Driven Software Factory on Microsoft · Starter Kit. File: passport/application-passport.schema.json. Purpose: JSON Schema for the application passport v1 that travels with every transfer between factory instances. Guidelines: G-F1, G-F2, G-F3. Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.",
+  "title": "Application passport v1",
+  "description": "Versioned, tool-neutral record per application version: identity, intent, composition, provenance, evidence, vulnerability status, assurance, operations, regulatory sheet, IP and the transfer trail. Which sections are mandatory at which transfer point is enforced by tools/passport_check.py.",
+  "type": "object",
+  "required": ["apiVersion", "kind", "metadata", "identity", "regulatory", "trail"],
+  "additionalProperties": false,
+  "properties": {
+    "apiVersion": { "const": "factory.example/v1" },
+    "kind": { "const": "ApplicationPassport" },
+    "metadata": {
+      "type": "object",
+      "required": ["product", "version", "purl", "passportVersion", "createdAt"],
+      "additionalProperties": false,
+      "properties": {
+        "product": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,62}$" },
+        "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$" },
+        "purl": {
+          "type": "string",
+          "pattern": "^pkg:oci/[a-z0-9-]+@sha256:[a-f0-9]{64}(\\?.*)?$",
+          "$comment": "Package URL of the released image, always pinned by digest."
+        },
+        "passportVersion": { "type": "integer", "minimum": 1 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "identity": {
+      "type": "object",
+      "required": ["manufacturer", "productOwner", "psirtContact"],
+      "additionalProperties": false,
+      "properties": {
+        "manufacturer": { "type": "string", "minLength": 2 },
+        "productOwner": { "type": "string", "minLength": 2 },
+        "psirtContact": { "type": "string", "format": "email" }
+      }
+    },
+    "trail": {
+      "type": "array",
+      "minItems": 1,
+      "$comment": "Which instance produced what. Agents stay home: the trail names instances and decisions, never agent credentials.",
+      "items": {
+        "type": "object",
+        "required": ["stage", "instance", "profile", "output"],
+        "additionalProperties": false,
+        "properties": {
+          "stage": { "enum": ["intent", "build", "assure", "operate", "transfer", "retire"] },
+          "instance": { "type": "string" },
+          "profile": { "enum": ["F-DEV", "F-INT", "F-OPS"] },
+          "output": { "type": "string" },
+          "decision": { "type": "string", "pattern": "^H[1-8][ab]?$" },
+          "at": { "type": "string", "format": "date-time" }
+        }
+      }
+    },
+    "intent": {
+      "type": "object",
+      "required": ["spec", "acceptanceCriteria"],
+      "additionalProperties": false,
+      "properties": {
+        "spec": { "type": "string" },
+        "acceptanceCriteria": { "type": "string" },
+        "adrs": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "composition": {
+      "type": "object",
+      "required": ["sbom"],
+      "additionalProperties": false,
+      "properties": {
+        "sbom": {
+          "type": "object",
+          "required": ["format", "path", "digest"],
+          "additionalProperties": false,
+          "properties": {
+            "format": { "enum": ["CycloneDX", "SPDX"] },
+            "specVersion": { "type": "string" },
+            "path": { "type": "string" },
+            "digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" }
+          }
+        },
+        "suppliedComponents": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "supplier"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string" },
+              "supplier": { "type": "string" },
+              "purl": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "required": ["attestations", "sourceRepository", "sourceRepositoryId", "signerWorkflow"],
+      "additionalProperties": false,
+      "properties": {
+        "attestations": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "enum": ["slsa-provenance", "sbom", "passport", "test-evidence"] }
+        },
+        "sourceRepository": { "type": "string", "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$" },
+        "sourceRepositoryId": {
+          "type": "string",
+          "pattern": "^[0-9]+$",
+          "$comment": "Immutable repository ID. Names can change; receivers decide on the ID."
+        },
+        "signerWorkflow": { "type": "string" }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "required": ["tests", "scans"],
+      "additionalProperties": false,
+      "properties": {
+        "tests": { "type": "string" },
+        "scans": { "type": "string" },
+        "acceptanceTestRun": { "type": "string" }
+      }
+    },
+    "vulnerabilityStatus": {
+      "type": "object",
+      "required": ["vex", "openActivelyExploited"],
+      "additionalProperties": false,
+      "properties": {
+        "vex": { "type": "string" },
+        "openActivelyExploited": { "type": "integer", "minimum": 0 },
+        "openCritical": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "assurance": {
+      "type": "object",
+      "required": ["trustLevel", "riskAssessment", "countersignedBy", "assuredAt"],
+      "additionalProperties": false,
+      "properties": {
+        "trustLevel": {
+          "enum": ["TL0", "TL1", "TL2", "TL3"],
+          "$comment": "Assigned by F-INT. TL0 quarantined, TL1 verified, TL2 assured, TL3 high assurance (defined in Part 4)."
+        },
+        "riskAssessment": { "type": "string" },
+        "countersignedBy": { "type": "string" },
+        "assuredAt": { "type": "string", "format": "date-time" },
+        "releaseDecision": { "type": "string", "pattern": "^H4$" }
+      }
+    },
+    "operations": {
+      "type": "object",
+      "required": ["slo", "runbooks", "rollback", "envelopeProposal", "serviceGraphFragment", "feedbackContract"],
+      "additionalProperties": false,
+      "properties": {
+        "slo": { "type": "string" },
+        "runbooks": { "type": "string" },
+        "rollback": { "type": "string" },
+        "envelopeProposal": {
+          "type": "string",
+          "$comment": "Data only. The receiver reviews it and rebinds it to its own identities (H7)."
+        },
+        "serviceGraphFragment": { "type": "string" },
+        "feedbackContract": { "type": "string" },
+        "telemetryContract": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "semconv": { "type": "string" },
+            "signals": { "type": "array", "items": { "enum": ["traces", "metrics", "logs"] } },
+            "personalData": { "enum": ["forbidden", "pseudonymised"] }
+          }
+        }
+      }
+    },
+    "regulatory": {
+      "type": "object",
+      "required": ["craRole", "supportPeriodEnd", "cvdContact"],
+      "additionalProperties": false,
+      "properties": {
+        "craRole": { "enum": ["manufacturer", "importer", "distributor", "open-source-steward"] },
+        "craClass": { "enum": ["default", "important-class-I", "important-class-II", "critical"] },
+        "serviceModel": { "type": "string", "pattern": "^SM[1-4][ab]?$" },
+        "supportPeriodEnd": { "type": "string", "format": "date" },
+        "cvdContact": { "type": "string", "format": "email" }
+      }
+    },
+    "ip": {
+      "type": "object",
+      "required": ["licence", "crownJewel", "shippingForm"],
+      "additionalProperties": false,
+      "properties": {
+        "licence": { "type": "string" },
+        "crownJewel": { "type": "boolean" },
+        "shippingForm": { "enum": ["api-boundary", "sealed-package", "source-escrow", "source"] },
+        "aiUseStatement": { "type": "string" }
+      }
+    },
+    "transfers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["transferPoint", "from", "to", "senderRelease"],
+        "additionalProperties": false,
+        "properties": {
+          "transferPoint": { "enum": ["T1", "T2", "T3", "T4"] },
+          "from": { "type": "string" },
+          "to": { "type": "string" },
+          "bundleDigest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" },
+          "senderRelease": { "$ref": "#/$defs/decision" },
+          "receiverAcceptance": { "$ref": "#/$defs/decision" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "decision": {
+      "type": "object",
+      "required": ["decision", "role", "at", "record"],
+      "additionalProperties": false,
+      "properties": {
+        "decision": { "enum": ["H8a", "H8b"] },
+        "role": { "type": "string" },
+        "at": { "type": "string", "format": "date-time" },
+        "record": { "type": "string" }
+      }
+    }
+  }
+}

@@ -1,0 +1,60 @@
+# Part 2 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: .github/workflows/ac-coverage.yml
+# Purpose: Required status check "ac-coverage" - proves that every acceptance criterion of every spec
+#          has at least one test that names it, and runs the acceptance tests themselves.
+# Guidelines: G-L6-6, G-L6-1, G-L5-3
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+#
+# Notes
+# - No path filter on purpose: a required check that never runs blocks the merge.
+# - On pull requests from the Copilot cloud agent, workflows wait until a person with write access
+#   approves the run; the check then reports like any other.
+# - Pin every action to the full commit SHA of a reviewed release (replace <full-commit-sha>).
+# - The check name that the ruleset requires is the job id below: "ac-coverage".
+name: ac-coverage
+
+on:
+  pull_request:
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ac-coverage-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ac-coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the pull request
+        uses: actions/checkout@<full-commit-sha>   # actions/checkout, reviewed release
+
+      - name: Set up Python
+        uses: actions/setup-python@<full-commit-sha>   # actions/setup-python, reviewed release
+        with:
+          python-version: "3.12"
+
+      # Draft specs: structure only. Approved specs (H1 recorded): missing tests are "pending".
+      # Implemented specs: every criterion needs a test. Add --strict in the release workflow.
+      - name: Every acceptance criterion has a test
+        run: >
+          python3 scripts/check_ac_coverage.py
+          --specs specs
+          --tests tests
+          --json ac-coverage.json
+
+      - name: Run the acceptance tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Keep the coverage report as pull request evidence
+        if: always()
+        uses: actions/upload-artifact@<full-commit-sha>   # actions/upload-artifact, reviewed release
+        with:
+          name: ac-coverage-report
+          path: ac-coverage.json
+          if-no-files-found: ignore
+          retention-days: 90

@@ -1,0 +1,141 @@
+# Part 6 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: transfer/bundle-manifest.yaml
+# Purpose: Describe one signed transfer bundle for a disconnected site: every item pinned by digest,
+#          who signs which part, the trust material that travels with it and the approvals on both sides.
+#          scripts/build-transfer-bundle.sh reads this file; scripts/offline-verify.sh checks against it.
+# Guidelines: G-F2, G-S3, G-S4, G-S5, G-L7-4
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+#
+# Replace every <...> placeholder before use. Items are always referenced by digest, never by tag.
+
+apiVersion: daedalusforge.example/transfer/v1
+kind: TransferBundle
+bundle:
+  id: OTU-3.6.0-01
+  product: DaedalusForge AssetOps (product edition)
+  release: 3.6.0
+  direction: low-to-high
+  from:
+    factory: F-INT-low
+    landingZone: ops-ottalla
+    exportRegistry: daedalusforgefint.azurecr.io
+  to:
+    factory: F-INT-high
+    site: ottalla-ot-intake
+    quarantineRegistry: registry.ot.ottalla.local/quarantine
+    trustedRegistry: registry.ot.ottalla.local/trusted
+  medium:
+    type: write-once-media
+    copies: 2                      # second copy stays sealed at DaedalusForge until the import record returns
+    sealIds: ["<seal-id-copy-1>", "<seal-id-copy-2>"]
+    courier: "<courier-reference>"
+  maxTrustedRootAgeDays: 30        # illustrative value; the binding value is a SEC decision (G-S4)
+
+# Signers. Private keys never cross the gap; only certificates and roots reach Ottalla by key ceremony.
+signers:
+  daedalusforge-fint-release:
+    tool: notation
+    identity: "x509.subject: C=CH, ST=Zurich, L=Zurich, O=DaedalusForge AG, OU=F-INT, CN=DaedalusForge F-INT Release Signing"
+    keyStore: "Azure Key Vault Managed HSM, External Key Management (root held on DaedalusForge premises)"
+    signsAfter: [H4, H8a]
+  daedalusforge-platform-policy:
+    tool: notation
+    identity: "x509.subject: C=CH, ST=Zurich, L=Zurich, O=DaedalusForge AG, OU=Platform Engineering, CN=DaedalusForge Platform Policy Signing"
+  daedalusforge-psirt:
+    tool: notation
+    identity: "x509.subject: C=CH, ST=Zurich, L=Zurich, O=DaedalusForge AG, OU=PSIRT, CN=DaedalusForge PSIRT Signing"
+  github-actions-sigstore:
+    tool: gh-attestation
+    note: "build provenance and SBOM attestations from GitHub Actions; verified offline with the trusted root in this bundle"
+  transfer-officers:
+    tool: ssh-keygen-y-sign
+    namespace: daedalusforge-transfer
+    note: "two named people sign SHA256SUMS on export; two people countersign on import"
+
+items:
+  - name: platform-api
+    type: image
+    version: 3.6.0
+    source: daedalusforgefint.azurecr.io/assetops/platform-api@sha256:<digest-platform-api>
+    target: assetops/platform-api
+    provenanceRepo: daedalusforge/assetops-platform
+    signedBy: [daedalusforge-fint-release, github-actions-sigstore]
+    referrers: [notation-signature, cyclonedx-sbom, openvex]
+  - name: scheduling-engine
+    type: image
+    version: 3.6.0
+    source: daedalusforgefint.azurecr.io/assetops/scheduling-engine-sealed@sha256:<digest-scheduling-engine>
+    target: assetops/scheduling-engine
+    provenanceRepo: daedalusforge/assetops-scheduling
+    signedBy: [daedalusforge-fint-release, github-actions-sigstore]
+    referrers: [notation-signature, cyclonedx-sbom, openvex]
+    note: "crown jewel; shipped only as the sealed build chosen in Part 1, never as source"
+  - name: copilot-api
+    type: image
+    version: 3.6.0
+    source: daedalusforgefint.azurecr.io/assetops/copilot-api@sha256:<digest-copilot-api>
+    target: assetops/copilot-api
+    provenanceRepo: daedalusforge/assetops-copilot
+    signedBy: [daedalusforge-fint-release, github-actions-sigstore]
+    referrers: [notation-signature, cyclonedx-sbom, openvex]
+  - name: copilot-model
+    type: model
+    version: 3.6.0
+    source: daedalusforgefint.azurecr.io/assetops/copilot-model@sha256:<digest-copilot-model>
+    target: assetops/copilot-model
+    provenanceRepo: daedalusforge/assetops-copilot
+    signedBy: [daedalusforge-fint-release, github-actions-sigstore]
+    referrers: [notation-signature, model-card, evaluation-report]
+    runtime: vllm
+    trustLevel: TL2
+    note: "bring-your-own model package (.tar.gz) for Foundry Local on Azure Local; evaluated offline set travels with it"
+  - name: helm-charts
+    type: chart
+    version: 3.6.0
+    source: daedalusforgefint.azurecr.io/assetops/charts/assetops@sha256:<digest-charts>
+    target: assetops/charts/assetops
+    provenanceRepo: daedalusforge/assetops-platform
+    signedBy: [daedalusforge-fint-release, github-actions-sigstore]
+  - name: application-passport
+    type: passport
+    version: 3.6.0
+    source: daedalusforgefint.azurecr.io/assetops/passport@sha256:<digest-passport>
+    target: assetops/passport
+    signedBy: [daedalusforge-fint-release]
+    note: "evidence file of the release: tests, scans, evaluations, risk document, approvals"
+  - name: policy-bundle
+    type: policy
+    version: 2026.12.1
+    source: daedalusforgefint.azurecr.io/platform/policy-bundle@sha256:<digest-policy-bundle>
+    target: platform/policy-bundle
+    signedBy: [daedalusforge-platform-policy]
+    note: "Gatekeeper constraints and network policies; never trust stores or trust policies"
+  - name: revocation-list
+    type: revocation
+    version: "7"
+    source: daedalusforgefint.azurecr.io/psirt/revocation-list@sha256:<digest-revocation-list>
+    target: psirt/revocation-list
+    signedBy: [daedalusforge-psirt]
+  - name: vulnerability-db
+    type: advisory-db
+    version: "<db-build-date>"
+    source: daedalusforgefint.azurecr.io/mirror/trivy-db@sha256:<digest-trivy-db>
+    target: mirror/trivy-db
+    signedBy: []
+    note: "vendor database mirrored by DaedalusForge; integrity by checksum and manifest signatures only"
+
+trustMaterial:
+  trustedRoot: {file: trust/trusted_root.jsonl, generatedAt: null, digest: null}   # filled by the build script
+  outOfBand: "trusted-root and tarball digests are read to the receiving side by phone and compared before import"
+  notCarried: ["Notation trust store", "Notation trust policy", "allowed_signers file", "verification scripts"]
+
+approvals:
+  H4: {role: "Head of Integration and Assurance (release approval in F-INT)", at: null}
+  H8a: {role: "transfer owner, DaedalusForge (sender release)", at: null}
+  exportSignatures:
+    - {role: "export officer, DaedalusForge F-INT", at: null}
+    - {role: "transfer officer, DaedalusForge SRE", at: null}
+  importSignatures:
+    - {role: "transfer officer, DaedalusForge SRE (on site)", at: null}
+    - {role: "OT security officer, Ottalla", at: null}
+  H8b: {role: "operations lead, Ottalla (receiver acceptance)", at: null}

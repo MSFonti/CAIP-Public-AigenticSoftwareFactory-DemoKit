@@ -1,0 +1,58 @@
+# Part 6 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: ai/foundry-local/assetops-copilot-modeldeployment.yaml
+# Purpose: Serve the AssetOps Copilot model offline with Foundry Local on Azure Local (disconnected).
+#          The model arrived as a signed bring-your-own (BYO) package in the transfer bundle, passed the
+#          offline gate and the human acceptance, and was promoted to the trusted/ repository of
+#          Ottalla's local registry. Nothing is pulled from a public catalogue.
+# Guidelines: G-S5, G-L4-3, G-L12-2
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+#
+# Field names follow the Learn articles "Package and deploy a bring-your-own model on Foundry Local" and
+# "Quickstart: Deploy your first model and run inference on Foundry Local" (checked 2026-12-09); the
+# authentication block mirrors the documented REST payload. Verify both against your extension version.
+#
+# Prerequisites:
+#   - Foundry Local extension installed on the AKS cluster on Azure Local with disconnected dependencies
+#     imported through expansion packs (see Learn: Foundry Local on Azure Local in disconnected environments).
+#   - The trusted/ repository is tag-immutable; tags are written only by the promotion step after acceptance.
+#   - Pull secret created once by Ottalla's platform team (never shipped in a bundle):
+#       kubectl create secret generic nw-registry-pull -n foundry-local-operator \
+#         --from-literal=username=<pull-user> --from-literal=password=<pull-password>
+# Apply and check:
+#   kubectl apply -f ai/foundry-local/assetops-copilot-modeldeployment.yaml
+#   kubectl get modeldeployment assetops-copilot -n foundry-local-operator     # wait for Running
+#   python3 ai/foundry-local/smoke_test.py                                      # auth, allow-list, offline evals
+apiVersion: foundrylocal.azure.com/v1
+kind: ModelDeployment
+metadata:
+  name: assetops-copilot
+  namespace: foundry-local-operator
+  labels:
+    app.kubernetes.io/part-of: daedalusforge-assetops
+    daedalusforge.example/release: "3.6.0"
+    daedalusforge.example/trust-level: "TL2"
+spec:
+  workloadType: generative
+  compute: gpu
+  runtime: vllm
+  model:
+    custom:
+      registry: registry.ot.ottalla.local
+      repository: trusted/assetops/copilot-model
+      tag: "3.6.0"
+      credentials:
+        secretRef:
+          name: nw-registry-pull
+          usernameKey: username
+          passwordKey: password
+  authentication:
+    enabled: true
+  replicas: 1
+  resources:
+    requests:
+      cpu: "4"
+      memory: "32Gi"
+    limits:
+      cpu: "8"
+      memory: "64Gi"
+      gpu: 1

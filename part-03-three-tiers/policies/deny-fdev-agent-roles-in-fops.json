@@ -1,0 +1,49 @@
+{
+  "properties": {
+    "displayName": "Factory G-F16: no role assignments for development-factory agent identities in operations scopes",
+    "policyType": "Custom",
+    "mode": "All",
+    "description": "Audits or denies role assignments whose principal is an agent identity of the development profile (F-DEV). Assign at mg-f-ops so that it applies to every operations instance. Start with Audit; switch to Deny after the pilot. Complements, does not replace, the daily Azure Resource Graph check (queries/fdev-agents-in-fops.kql), which also catches assignments at management-group scope and drift.",
+    "metadata": {
+      "version": "1.0.0",
+      "category": "Authorization",
+      "guideline": "G-F16",
+      "source": "Part 3 Starter Kit, illustrative sample - verify against current documentation (checked 2026-12-09)"
+    },
+    "parameters": {
+      "fDevAgentPrincipalIds": {
+        "type": "Array",
+        "metadata": {
+          "displayName": "Object IDs of F-DEV agent identities",
+          "description": "Exported from the agent registry (Microsoft Entra Agent ID / Microsoft Agent 365), never typed by hand."
+        }
+      },
+      "effect": {
+        "type": "String",
+        "allowedValues": ["Audit", "Deny", "Disabled"],
+        "defaultValue": "Audit",
+        "metadata": {
+          "displayName": "Effect",
+          "description": "Audit during the pilot, Deny afterwards."
+        }
+      }
+    },
+    "policyRule": {
+      "if": {
+        "allOf": [
+          {
+            "field": "type",
+            "equals": "Microsoft.Authorization/roleAssignments"
+          },
+          {
+            "field": "Microsoft.Authorization/roleAssignments/principalId",
+            "in": "[parameters('fDevAgentPrincipalIds')]"
+          }
+        ]
+      },
+      "then": {
+        "effect": "[parameters('effect')]"
+      }
+    }
+  }
+}

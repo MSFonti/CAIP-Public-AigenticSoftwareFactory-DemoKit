@@ -1,0 +1,67 @@
+# Part 3 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: contracts/feedback-contract.yaml
+# Purpose: Feedback contract for one instance pair (ops-ch-saas -> daedalusforge-core): which events flow
+#          back, to whom, through which channel and within which time limit. Agents draft; humans
+#          send anything regulatory. Tested in a quarterly tabletop exercise.
+# Guidelines: G-F19, G-F8
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+#
+# Time limits are illustrative and must be calibrated in a pilot. The four-hour limit for a
+# suspected actively exploited vulnerability leaves room for the 24-hour early warning under the
+# EU Cyber Resilience Act (reporting obligations apply from 11 September 2026). Technical
+# orientation, not legal advice.
+
+apiVersion: factory.example/v1
+kind: FeedbackContract
+metadata:
+  id: fb-ops-ch-saas-to-daedalusforge-core
+  version: 1.0.0
+  owner: SRE lead, ops-ch-saas
+  approvedBy: [Head of Platform Engineering, Head of Integration and Assurance, CISO]
+  reviewCycleDays: 90
+
+pair:
+  from: ops-ch-saas
+  to: daedalusforge-core
+  applications: [assetops-platform, assetops-scheduling, assetops-copilot]
+
+channels:
+  codeOwnerIssue: github://daedalusforge/assetops-platform/issues   # label: from-operations
+  psirt: mailto:psirt@daedalusforge.example                          # plus the PSIRT on-call rota
+  productOwner: teams://daedalusforge/assetops-product/operations-feedback
+
+events:
+  - id: incident-suspected-code-defect
+    description: Production incident with a suspected code defect
+    to: current code owner in F-DEV
+    channel: codeOwnerIssue
+    timeLimit: {severity1: PT4H, severity2: PT24H, severity3: P5D}
+    agentAutonomy: A1          # the SRE agent drafts and opens the issue; the fix follows the normal flow
+    mustInclude: [passport version, image digest, incident ID, telemetry links, rollback status]
+
+  - id: suspected-actively-exploited-vulnerability
+    description: Suspected actively exploited vulnerability in a DaedalusForge component
+    to: manufacturer PSIRT
+    channel: psirt
+    timeLimit: PT4H
+    agentAutonomy: A1          # the agent drafts; a human sends; no agent submits regulatory notifications
+    mustInclude: [component and version, evidence, exposure, mitigation in place]
+
+  - id: envelope-violation-attempt
+    description: An agent tried an action outside its operational envelope
+    to: agent sponsor and SRE lead
+    channel: productOwner
+    timeLimit: PT1H
+    agentAutonomy: A0
+
+  - id: slo-trend-and-capacity
+    description: SLO trend, error-budget burn and capacity forecast
+    to: F-DEV product owner
+    channel: productOwner
+    timeLimit: P1M
+    agentAutonomy: A3          # the report is generated and posted automatically
+
+measurement:
+  metrics: [notification time per event type, share of events within limit, open feedback issues older than 30 days]
+  tabletop: quarterly
+  evidence: exercise report and measured notification times in the evidence ledger of both instances

@@ -1,0 +1,54 @@
+{
+  "properties": [
+    {
+      "property_name": "ip_level",
+      "value_type": "single_select",
+      "required": true,
+      "default_value": "unclassified",
+      "require_explicit_values": true,
+      "values_editable_by": "org_actors",
+      "description": "Highest exposure allowed for this repository: IP-0 open to IP-5 sealed. Changed only after an IP release decision (H9).",
+      "allowed_values": ["IP-0", "IP-1", "IP-2", "IP-3", "IP-4", "IP-5", "unclassified"]
+    },
+    {
+      "property_name": "ip_class",
+      "value_type": "multi_select",
+      "required": true,
+      "default_value": ["unclassified"],
+      "require_explicit_values": true,
+      "values_editable_by": "org_actors",
+      "description": "IP asset classes held in this repository (IA1 code to IA9 contracts and register).",
+      "allowed_values": ["IA1-code", "IA2-intent", "IA3-agent-assets", "IA4-models-knowledge", "IA5-build-know-how", "IA6-operations-know-how", "IA7-test-assets", "IA8-derived-insights", "IA9-contracts-register", "unclassified"]
+    },
+    {
+      "property_name": "crown_jewel",
+      "value_type": "single_select",
+      "required": true,
+      "default_value": "unclassified",
+      "require_explicit_values": true,
+      "values_editable_by": "org_actors",
+      "description": "yes = loss would harm the business materially; stricter ruleset, offboarding scope and alerting apply. unclassified is treated like yes.",
+      "allowed_values": ["yes", "no", "unclassified"]
+    },
+    {
+      "property_name": "owner_team",
+      "value_type": "string",
+      "required": true,
+      "default_value": "unassigned",
+      "require_explicit_values": true,
+      "values_editable_by": "org_actors",
+      "description": "Slug of the accountable team; its lead acts as IP owner for this repository.",
+      "regex": "^[a-z0-9][a-z0-9-]{1,38}$"
+    },
+    {
+      "property_name": "shipping_form",
+      "value_type": "multi_select",
+      "required": true,
+      "default_value": ["unclassified"],
+      "require_explicit_values": true,
+      "values_editable_by": "org_actors",
+      "description": "How content of this repository may leave DaedalusForge, per edition. Set after an IP release decision (H9).",
+      "allowed_values": ["internal-only", "saas-api-boundary", "ip-1-licensed-source", "ip-2-binary-attested", "ip-3-managed-app", "ip-4-delegated", "ip-5-sealed", "ip-0-open-source", "unclassified"]
+    }
+  ]
+}

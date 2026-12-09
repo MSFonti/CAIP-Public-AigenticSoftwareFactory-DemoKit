@@ -1,0 +1,36 @@
+// Part 3 · The AI-Driven Software Factory on Microsoft · Starter Kit
+// File: queries/fdev-agents-in-fops.kql
+// Purpose: Azure Resource Graph check that no development-factory agent identity holds a role
+//          in any operations scope. Expected result: zero rows. Store the zero-row result daily
+//          in the evidence ledger (evidence for ISO/IEC 27001:2022 A.8.31).
+// Guidelines: G-F16, G-L2-5, G-L2-7
+// Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+//
+// Run:  az graph query -q "$(grep -v '^//' queries/fdev-agents-in-fops.kql)" \
+//         --management-groups mg-daedalusforge --first 1000 -o json
+// Generate the principal list from the agent registry; do not maintain it by hand.
+// Group-based and eligible (PIM) assignments are not visible here; cover them with access reviews.
+// Principals below (fictional): ID ending 0001 = coding agent for daedalusforge/assetops-scheduling,
+// 0002 = coding agent for daedalusforge/assetops-platform, 0003 = code review agent.
+let fDevAgentPrincipals = dynamic([
+    '00000000-0000-0000-0000-000000000001',
+    '00000000-0000-0000-0000-000000000002',
+    '00000000-0000-0000-0000-000000000003'
+]);
+let fOpsSubscriptions = dynamic([
+    '<subscription-id-ops-ch-saas>',
+    '<subscription-id-ops-atlantis>',
+    '<subscription-id-ops-ottalla>'
+]);
+let fOpsGroups = dynamic(['mg-f-ops', 'mg-ops-ch-saas', 'mg-ops-atlantis', 'mg-ops-ottalla']);
+authorizationresources
+| where type =~ 'microsoft.authorization/roleassignments'
+| extend principalId = tostring(properties.principalId),
+         principalType = tostring(properties.principalType),
+         scope = tolower(tostring(properties.scope)),
+         roleDefinitionId = tostring(properties.roleDefinitionId)
+| where principalId in (fDevAgentPrincipals)
+| extend managementGroup = extract(@'/providers/microsoft\.management/managementgroups/([^/]+)', 1, scope)
+| where subscriptionId in (fOpsSubscriptions) or managementGroup in (fOpsGroups)
+| project principalId, principalType, scope, roleDefinitionId, subscriptionId, managementGroup
+| order by principalId asc

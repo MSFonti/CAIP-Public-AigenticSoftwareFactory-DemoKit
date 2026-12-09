@@ -1,0 +1,31 @@
+# Part 1 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: release/ip-shipping.yaml
+# Purpose: Shipping-content policy per IP level. Content that must never leave DaedalusForge above IP-1
+#          and the allowlist of what a bundle may contain at each shipping form.
+# Guidelines: G-IP6, G-IP9
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+version: 1
+deny:
+  source:   ["*.py", "*.ts", "*.js", "*.java", "*.cs", "*.go", "*.rs", "*.c", "*.cpp", "*.h", "*.ipynb"]
+  symbols:  ["*.pdb", "*.dbg", "*.debug", "*.map", "*.dSYM/*"]
+  tests:    ["tests/*", "test/*", "*_test.*", "*.spec.*", "*.test.*", "evals/*"]
+  internal: ["docs/internal/*", "specs/*", "skills/*", ".github/*", "AGENTS.md", "*.prompt.md", "runbooks/*", "*.env"]
+levels:
+  IP-1:
+    allow: ["*"]
+    deny: []
+  IP-2:
+    allow: ["bin/*", "lib/*", "images/*.tar", "config/*.json", "sbom/*", "docs/public/*", "LICENSE*", "NOTICE*"]
+    deny: [source, symbols, tests, internal]
+  IP-3:
+    allow: ["mainTemplate.json", "createUiDefinition.json", "viewDefinition.json", "artifacts/*", "docs/public/*", "LICENSE*", "NOTICE*"]
+    deny: [source, symbols, tests, internal]
+  IP-5:
+    allow: ["*.enc", "manifest.json", "skr-policy.json", "sbom/*", "LICENSE*", "NOTICE*"]
+    deny: [source, symbols, tests, internal]
+# IP-4 ships no bundle (operated service); IP-0 follows the open-source release process.
+editions:
+  assetops-saas:        {form: saas-api-boundary, bundle: none}
+  assetops-atlantis-paas:  {form: IP-3, bundle: managed-application}
+  assetops-ottalla:   {form: IP-2, bundle: product, sealed_components: ["scheduling-engine"]}
+  scheduling-engine:    {form: IP-5, bundle: sealed}

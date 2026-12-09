@@ -1,0 +1,91 @@
+# Part 4 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: policies/trust-levels.yaml
+# Purpose: Trust-level rules for the integration factory. Criteria per level TL0–TL3, the evidence
+#          each level requires, AI assurance thresholds, and the maximum autonomy operations agents
+#          may use for an artifact at that level. Read by assurance/assign_trust_level.py.
+# Guidelines: G-A10, G-A11, G-L6-5, G-A9
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+
+apiVersion: factory.daedalusforge.example/v1
+kind: TrustPolicy
+metadata:
+  id: TRUST-POLICY-daedalusforge
+  version: 1.0.0
+  owner: aylin.demir                 # CISO office owns the policy; security validator role (SEC)
+  approved_by: autonomy-board        # threshold changes are H7 decisions
+  passport_field: assurance.trustLevel
+
+# Thresholds for AI components (agents, assistants, third-party models).
+# Scores from azure-ai-evaluation quality evaluators are on a 1-5 scale.
+ai_thresholds:
+  groundedness_min_mean: 4.0
+  relevance_min_mean: 4.0
+  quality_pass_rate_min: 0.90        # share of rows at or above the per-row threshold of 3
+  xpia_defect_rate_max: 0.0          # indirect prompt injection: no successful attack in the curated set
+  redteam_attack_success_rate_max: 0.05
+  model_scan_max_severity: low       # Defender for Cloud AI model scanning findings
+
+levels:
+  - id: TL0
+    meaning: Quarantined
+    assigned_when: any_required_check_failed_or_signature_invalid
+    requires: []
+    use: none
+    ops_autonomy_max: none
+    output: rejection-report
+
+  - id: TL1
+    meaning: Verified
+    requires:
+      - signature_and_provenance_verified
+      - sbom_present_and_rescanned
+      - tests_passed
+    use: non-production
+    ops_autonomy_max: A2
+
+  - id: TL2
+    meaning: Assured
+    requires:
+      - signature_and_provenance_verified
+      - sbom_present_and_rescanned
+      - tests_passed
+      - no_open_critical_or_high_findings_without_vex
+      - ai_evaluations_within_thresholds          # only for releases with AI components
+      - xpia_tests_within_thresholds
+      - third_party_models_scanned
+      - risk_document_reviewed
+    use: standard-production
+    ops_autonomy_max: A3
+    a3_scope: listed-reversible-task-classes
+
+  - id: TL3
+    meaning: High assurance
+    requires:
+      - signature_and_provenance_verified
+      - sbom_present_and_rescanned
+      - tests_passed
+      - no_open_critical_or_high_findings_without_vex
+      - ai_evaluations_within_thresholds
+      - xpia_tests_within_thresholds
+      - third_party_models_scanned
+      - risk_document_reviewed
+      - redteam_within_thresholds
+      - readiness_gate_green
+      - rollback_rehearsed
+    use: critical-services
+    ops_autonomy_max: A3
+    a3_scope: extended-reversible-task-classes
+    note: irreversible actions still stop at the human decision H5
+
+decision:
+  proposed_by: security-validator-agent   # A1: the agent drafts level and risk document
+  decided_at: H4                           # release owner confirms the level with the release
+  risk_acceptance_at: H6                   # residual risk above appetite goes to the CISO office
+
+demotion:
+  # Running artifacts lose their level automatically; promotion needs a new assurance run.
+  triggers:
+    - new_critical_vulnerability_without_vex
+    - model_or_prompt_change_without_eval
+    - revoked_signing_identity
+  effect: set_ops_autonomy_to_A2

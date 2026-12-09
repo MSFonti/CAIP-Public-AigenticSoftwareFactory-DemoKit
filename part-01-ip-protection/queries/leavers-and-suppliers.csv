@@ -1,0 +1,4 @@
+identity,identity_type,organisation,watch_from,watch_until,case_id,owner
+a-leaver_daedalusforge,leaver,DaedalusForge,2026-11-02T00:00:00Z,2026-12-02T00:00:00Z,OFF-2026-041,Aylin Demir
+fabrikam-ci_daedalusforge,supplier-account,Fabrikam,2026-11-09T00:00:00Z,2027-02-09T00:00:00Z,OFF-2026-042,Mara Keller
+fabrikam-build-bridge,supplier-app,Fabrikam,2026-11-09T00:00:00Z,2027-02-09T00:00:00Z,OFF-2026-042,Mara Keller

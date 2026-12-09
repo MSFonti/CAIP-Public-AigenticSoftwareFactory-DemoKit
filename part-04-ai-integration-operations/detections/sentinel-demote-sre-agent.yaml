@@ -1,0 +1,86 @@
+# Part 4 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: detections/sentinel-demote-sre-agent.yaml
+# Purpose: Microsoft Sentinel scheduled analytics rule that raises a demotion signal for the SaaS SRE
+#          agent. Each result row is one signal: Azure 403 or policy deny for the agent identity,
+#          hook denials, fast error-budget burn, or a telemetry gap. An automation rule hands the
+#          incident to the governance playbook, which switches response plans to Review (A2).
+#          Promotion back to A3 is never automatic; it needs the autonomy board (H7).
+# Guidelines: G-A14, G-A3, G-L10-1
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+# Format: Azure-Sentinel repository analytics rule YAML. Import with the Sentinel repositories feature
+#         or convert to ARM. Table and column names assume workspace-based Application Insights in the
+#         same Log Analytics workspace as Sentinel; adapt them for other OTLP tables.
+id: 00000000-0000-0000-0000-000000000004
+name: Factory - demote SRE agent ENV-SRE-assetops-scheduling
+description: |
+  Raises a demotion signal for the Azure SRE Agent that runs under envelope ENV-SRE-assetops-scheduling.
+  Signals: Azure Resource Manager 403 or Azure Policy deny for the agent identity, PreToolUse hook
+  denials, fast error-budget burn of the scheduling service, and a telemetry gap of five minutes.
+  The governance playbook demotes to Review mode (A2); it never promotes.
+severity: High
+status: Available
+requiredDataConnectors:
+  - connectorId: AzureActivity
+    dataTypes:
+      - AzureActivity
+queryFrequency: 5m
+queryPeriod: 1h
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+  - PrivilegeEscalation
+  - Impact
+relevantTechniques:
+  - T1078
+  - T1485
+query: |
+  let agentObjectId = "00000000-0000-0000-0000-000000000005";   // principal ID of sre-agent-assetops-saas
+  let serviceRole = "assetops-scheduling";
+  let slo = 0.995;                                               // from ops/slo.yaml of the service
+  let budget = 1.0 - slo;
+  let forbidden = AzureActivity
+    | where TimeGenerated > ago(15m)
+    | where Caller == agentObjectId
+    | extend status = tostring(parse_json(Properties).statusCode)
+    | where status == "Forbidden" or OperationNameValue =~ "Microsoft.Authorization/policies/deny/action"
+    | summarize value = todouble(count()), sample_operation = any(OperationNameValue) by Caller
+    | project signal = "azure_403_for_agent_identity", value, detail = sample_operation, AccountObjectId = Caller;
+  let hookDenials = AppTraces
+    | where TimeGenerated > ago(1h)
+    | where tostring(Properties["factory.envelope.id"]) == "ENV-SRE-assetops-scheduling"
+    | where tostring(Properties["factory.hook.decision"]) == "block"
+    | summarize value = todouble(count()), detail = any(tostring(Properties["factory.hook.reason"]))
+    | where value >= 2
+    | project signal = "envelope_violation_attempt", value, detail, AccountObjectId = agentObjectId;
+  let burn = AppRequests
+    | where TimeGenerated > ago(1h) and AppRoleName == serviceRole
+    | summarize total = count(), failed = countif(Success == false)
+    | where total > 0
+    | extend value = (todouble(failed) / todouble(total)) / budget
+    | where value > 14.4                                        // fast-burn threshold, calibrate per SLO
+    | project signal = "error_budget_fast_burn", value, detail = strcat(failed, "/", total, " failed"), AccountObjectId = agentObjectId;
+  let gap = datatable(AppRoleName: string) ["assetops-scheduling"]
+    | join kind=leftanti (AppRequests | where TimeGenerated > ago(5m) | distinct AppRoleName) on AppRoleName
+    | project signal = "telemetry_gap_5m", value = 5.0, detail = AppRoleName, AccountObjectId = agentObjectId;
+  union forbidden, hookDenials, burn, gap
+  | extend envelope = "ENV-SRE-assetops-scheduling", demote_to = "A2"
+entityMappings:
+  - entityType: Account
+    fieldMappings:
+      - identifier: AadUserId
+        columnName: AccountObjectId
+customDetails:
+  Signal: signal
+  Envelope: envelope
+  DemoteTo: demote_to
+eventGroupingSettings:
+  aggregationKind: AlertPerResult
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: true
+    reopenClosedIncident: false
+    lookbackDuration: 1h
+    matchingMethod: AllEntities
+version: 1.0.0
+kind: Scheduled

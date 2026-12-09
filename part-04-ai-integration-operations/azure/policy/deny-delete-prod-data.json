@@ -1,0 +1,52 @@
+{
+  "properties": {
+    "displayName": "DaedalusForge never-allowed: no deletion of production data stores and telemetry workspaces",
+    "description": "Generated from the never-lists of all operations-factory envelopes (delete-data-store, delete-telemetry-workspace). Applies to humans and agents alike. An exemption needs a human decision on an irreversible action (H5), is created by pull request and expires.",
+    "mode": "Indexed",
+    "metadata": {
+      "category": "DaedalusForge Software Factory",
+      "version": "1.1.0",
+      "guideline": "G-A3",
+      "source": "ENV-SRE-assetops-scheduling v1.2.0"
+    },
+    "parameters": {
+      "protectedTypes": {
+        "type": "Array",
+        "metadata": {
+          "displayName": "Protected resource types",
+          "description": "Resource types that hold production data or evidence."
+        },
+        "defaultValue": [
+          "Microsoft.Sql/servers/databases",
+          "Microsoft.DBforPostgreSQL/flexibleServers",
+          "Microsoft.DocumentDB/databaseAccounts",
+          "Microsoft.Storage/storageAccounts",
+          "Microsoft.OperationalInsights/workspaces"
+        ]
+      },
+      "environmentTagValue": {
+        "type": "String",
+        "metadata": {
+          "displayName": "Value of tag sf-env that marks production",
+          "description": "Resources tagged with this value are protected."
+        },
+        "defaultValue": "prod"
+      }
+    },
+    "policyRule": {
+      "if": {
+        "allOf": [
+          { "field": "type", "in": "[parameters('protectedTypes')]" },
+          { "field": "tags['sf-env']", "equals": "[parameters('environmentTagValue')]" }
+        ]
+      },
+      "then": {
+        "effect": "denyAction",
+        "details": {
+          "actionNames": [ "delete" ],
+          "cascadeBehaviors": { "resourceGroup": "deny" }
+        }
+      }
+    }
+  }
+}

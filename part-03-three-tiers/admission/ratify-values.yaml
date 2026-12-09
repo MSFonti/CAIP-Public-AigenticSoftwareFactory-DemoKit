@@ -1,0 +1,64 @@
+# Part 3 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: admission/ratify-values.yaml
+# Purpose: Helm values for Ratify on an AKS cluster of an operations instance (here ops-ch-saas):
+#          admit only images that carry the F-INT countersignature (Notation, Artifact Signing
+#          certificate profile with timestamping). Enforcement through a custom Azure Policy.
+# Guidelines: G-F18, G-L7-4
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+#
+# Status note (9 Dec 2026): Ratify is a CNCF Sandbox project supported by Microsoft; the Ratify plus
+# Azure Policy path is documented on Microsoft Learn. The managed alternative, AKS Image Integrity,
+# is in preview, supports only the Audit effect and is not meant for production workloads.
+#
+# Prerequisites (Microsoft Learn, "Verify container image signatures by using Ratify and Azure Policy"):
+#   AKS with OIDC issuer and the Azure Policy add-on; a user-assigned managed identity with a federated
+#   credential for system:serviceaccount:gatekeeper-system:ratify-admin and AcrPull on the registry of
+#   this operations instance. Accepted images are promoted into that registry first (registry scope).
+#
+# Install:
+#   helm repo add ratify https://notaryproject.github.io/ratify && helm repo update
+#   helm install ratify ratify/ratify --atomic --namespace gatekeeper-system --create-namespace \
+#     --version 1.15.0 --values admission/ratify-values.yaml
+#
+# Enforce through Azure Policy (Audit during the pilot; the definition's default effect is Deny):
+#   CUSTOM_POLICY=$(curl -sL https://raw.githubusercontent.com/notaryproject/ratify/refs/tags/v1.4.0/library/default/customazurepolicy.json)
+#   DEFINITION_ID=$(az policy definition create --name ratify-default-custom-policy \
+#     --rules "$(echo "$CUSTOM_POLICY" | jq .policyRule)" --params "$(echo "$CUSTOM_POLICY" | jq .parameters)" \
+#     --mode "Microsoft.Kubernetes.Data" --query id -o tsv)
+#   az policy assignment create --policy "$DEFINITION_ID" --name ratify-f-int-countersignature \
+#     --scope "$(az aks show -g <aks-resource-group> -n <aks-name> --query id -o tsv)" \
+#     -p '{"effect": {"value": "Audit"}}'
+#   kubectl get constraintTemplate ratifyverification   # the assignment takes around 15 minutes
+# Changing an assignment's effect later means deleting and recreating the assignment.
+
+provider:
+  enableMutation: false            # verify digests as deployed; do not rewrite tags
+
+featureFlags:
+  RATIFY_CERT_ROTATION: true
+
+azureWorkloadIdentity:
+  clientId: "<ratify-identity-client-id>"
+
+oras:
+  authProviders:
+    azureWorkloadIdentityEnabled: true
+
+# Artifact Signing issues short-lived certificates, so verification needs the identity root
+# and the timestamping authority root. Paste the PEM files of your certificate profile here.
+notationCerts:
+  - |
+    <PEM of the Artifact Signing identity root certificate>
+  - |
+    <PEM of the timestamping authority root certificate>
+
+notation:
+  trustPolicies:
+    - registryScopes:
+        - daedalusforgeopschsaas.azurecr.io/apps/assetops-platform
+      trustStores:
+        - ca:notationCerts[0]
+        - tsa:notationCerts[1]
+      trustedIdentities:
+        # Trust the F-INT countersignature, never the developer build signature.
+        - "x509.subject: CN=DaedalusForge F-INT Release Signing, O=DaedalusForge AG, L=Zurich, ST=ZH, C=CH"

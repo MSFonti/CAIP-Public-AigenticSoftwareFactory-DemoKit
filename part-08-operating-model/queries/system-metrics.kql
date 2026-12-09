@@ -1,0 +1,44 @@
+// Part 8 · The AI-Driven Software Factory on Microsoft · Starter Kit
+// File: queries/system-metrics.kql
+// Purpose: Flow metrics at team and system level from deployment records, compared between the frozen
+//          baseline window and the current window: deployments, lead time, change fail rate, rework rate,
+//          failed deployment recovery time - per product team and for the whole factory.
+// Guidelines: G-L13-1, G-L13-4, G-L13-5
+// Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+//
+// FactoryDeployments_CL and its columns are placeholders: write one record per production deployment from your
+// pipeline (for example through the Azure Monitor Logs Ingestion API into a custom table) and map the names.
+// Expected columns: ProductTeam, ServiceId, Environment, FirstCommitTime, DeployFinishedTime,
+//   NeededIntervention (bool), Unplanned (bool), RestoredTime (datetime, empty if not failed),
+//   AuthorType ("agent", "human", "mixed").
+// Windows: run at programme month 12, the baseline window covers months 5 and 6 (DaedalusForge: baseline-m5-m6).
+// Never filter or group by person; product team is the smallest unit (G-L13-5).
+let baselineStart = startofday(ago(213d));
+let baselineEnd   = startofday(ago(152d));
+let currentStart  = startofday(ago(30d));
+let deployments = FactoryDeployments_CL
+    | where Environment == "production"
+    | extend Period = case(
+          DeployFinishedTime between (baselineStart .. baselineEnd), "baseline",
+          DeployFinishedTime >= currentStart, "current",
+          "other")
+    | where Period != "other"
+    | extend LeadTimeH = datetime_diff('minute', DeployFinishedTime, FirstCommitTime) / 60.0,
+             RecoveryH = datetime_diff('minute', RestoredTime, DeployFinishedTime) / 60.0;
+let teamAndSystem = union
+    (deployments | extend Level = "team", Scope = ProductTeam),
+    (deployments | extend Level = "system", Scope = "all product teams");
+let flow = teamAndSystem
+    | summarize Deployments = count(),
+                LeadTimeP50h = round(percentile(LeadTimeH, 50), 1),
+                ChangeFailRatePct = round(100.0 * countif(NeededIntervention) / count(), 1),
+                ReworkRatePct = round(100.0 * countif(Unplanned) / count(), 1),
+                AgentDeploymentsPct = round(100.0 * countif(AuthorType in ("agent", "mixed")) / count(), 1)
+        by Level, Scope, Period;
+let recovery = teamAndSystem
+    | where NeededIntervention and isnotnull(RestoredTime)
+    | summarize RecoveryP50h = round(percentile(RecoveryH, 50), 1) by Level, Scope, Period;
+flow
+| join kind=leftouter recovery on Level, Scope, Period
+| project Level, Scope, Period, Deployments, LeadTimeP50h, ChangeFailRatePct, ReworkRatePct, RecoveryP50h, AgentDeploymentsPct
+| order by Level desc, Scope asc, Period asc

@@ -1,0 +1,262 @@
+# Part 8 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: metrics/metrics-catalogue.yaml
+# Purpose: Metric catalogue for six families (flow, quality and security, autonomy, IP, cost, people):
+#          definition, formula, source, owner, review cadence, level and a counter-metric for every metric.
+# Guidelines: G-L13-1, G-L13-4, G-L13-5, G-L13-3
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+#
+# Change only by pull request. Tag the version that serves as baseline (for DaedalusForge: baseline-m5-m6)
+# and never change a definition and the process at the same time. Validate with
+#   python tools/check_catalogue.py metrics/metrics-catalogue.yaml
+apiVersion: factory.example/v1
+kind: MetricCatalogue
+metadata:
+  version: 1.1.0
+  owner: PET
+  reviewCycleDays: 90
+defaults:
+  level: [team, system]            # never individual (G-L13-5)
+  use: improvement                 # never a target or a performance rating
+  baselineVersion: baseline-m5-m6  # frozen before the pilot (G-L13-4)
+
+families: [flow, quality-security, autonomy, ip, cost, people]
+
+metrics:
+  # ---------- flow ----------
+  - id: flow.lead_time
+    family: flow
+    name: Lead time per change
+    definition: First commit of a change to its successful production deployment, median per service and week
+    formula: median(deploy_finished_at - first_commit_at)
+    source: Deployment records in Log Analytics (queries/system-metrics.kql)
+    owner: PET
+    review: flow-review
+    counterMetric: flow.change_fail_rate
+  - id: flow.deployment_frequency
+    family: flow
+    name: Deployment frequency
+    definition: Successful production deployments per service and week
+    formula: count(deployments)
+    source: Deployment records in Log Analytics
+    owner: PET
+    review: flow-review
+    counterMetric: flow.change_fail_rate
+  - id: flow.change_fail_rate
+    family: flow
+    name: Change fail rate
+    definition: Share of production deployments that need immediate intervention
+    formula: count(deployments where needed_intervention) / count(deployments)
+    source: Deployment and incident records
+    owner: SRE
+    review: flow-review
+    counterMetric: flow.deployment_frequency
+  - id: flow.recovery_time
+    family: flow
+    name: Failed deployment recovery time
+    definition: Failed deployment to restored service, median
+    formula: median(restored_at - deploy_finished_at) for failed deployments
+    source: Incident records, Azure Monitor alerts
+    owner: SRE
+    review: flow-review
+    counterMetric: flow.rework_rate
+  - id: flow.rework_rate
+    family: flow
+    name: Deployment rework rate
+    definition: Share of unplanned deployments caused by production incidents
+    formula: count(deployments where unplanned) / count(deployments)
+    source: Deployment records
+    owner: PET
+    review: flow-review
+    counterMetric: flow.recovery_time
+  - id: flow.decision_wait
+    family: flow
+    name: Decision waiting time
+    definition: Median time from request to decision at specification approval, merge and release approval
+    formula: median(decided_at - requested_at) per decision point
+    source: Pull request timeline, environment approvals
+    owner: PET
+    review: flow-review
+    counterMetric: quality.findings_after_acceptance
+
+  # ---------- quality and security ----------
+  - id: quality.findings_after_acceptance
+    family: quality-security
+    name: Findings after acceptance
+    definition: Defects and security findings found after a release was accepted, per release
+    formula: count(findings labelled after-acceptance) / count(accepted releases)
+    source: GitHub issues, Defender for Cloud, incident records
+    owner: SEC
+    review: flow-review
+    counterMetric: quality.lead_time_per_transfer
+  - id: quality.lead_time_per_transfer
+    family: quality-security
+    name: Lead time per transfer
+    definition: Sender release of a transfer to receiver acceptance, median
+    formula: median(accepted_at - released_at)
+    source: Application passport events, environment approvals
+    owner: PET
+    review: flow-review
+    counterMetric: quality.findings_after_acceptance
+  - id: quality.vulnerability_age
+    family: quality-security
+    name: Vulnerability age
+    definition: Median age of open critical and high alerts
+    formula: median(now - created_at) for open critical and high alerts
+    source: GitHub security overview, Microsoft Defender for Cloud
+    owner: SEC
+    review: risk-review
+    counterMetric: flow.change_fail_rate
+  - id: quality.notification_time_per_hop
+    family: quality-security
+    name: Notification time per hop
+    definition: Time from awareness of an actively exploited vulnerability to notification of the next party in the chain, median per hop
+    formula: median(notified_at - aware_at) per relationship
+    source: PSIRT case records, relationship contracts
+    owner: SEC
+    review: risk-review
+    counterMetric: quality.notifications_corrected
+  - id: quality.notifications_corrected
+    family: quality-security
+    name: Notifications needing correction
+    definition: Share of notifications that needed a correction or retraction
+    formula: count(notifications corrected) / count(notifications)
+    source: PSIRT case records
+    owner: SEC
+    review: risk-review
+    counterMetric: quality.notification_time_per_hop
+
+  # ---------- autonomy ----------
+  - id: autonomy.agent_prs_merged
+    family: autonomy
+    name: Agent-proposed pull requests merged
+    definition: Merged agent-proposed pull requests divided by all closed agent-proposed pull requests
+    formula: count(agent_prs merged) / count(agent_prs closed)
+    source: GitHub pull requests API; Copilot usage metrics repository report (repos-1-day)
+    owner: AIE
+    review: autonomy-board
+    counterMetric: autonomy.rework_30d
+  - id: autonomy.rework_30d
+    family: autonomy
+    name: Rework within 30 days
+    definition: Agent changes reverted or substantially rewritten within 30 days
+    formula: count(agent_changes reverted_or_rewritten within 30d) / count(agent_changes)
+    source: Git history
+    owner: AIE
+    review: autonomy-board
+    counterMetric: autonomy.agent_prs_merged
+  - id: autonomy.first_pass_acceptance
+    family: autonomy
+    name: First-pass acceptance
+    definition: Agent pull requests merged without human code changes
+    formula: count(agent_prs merged without human commits) / count(agent_prs merged)
+    source: GitHub pull requests API
+    owner: AIE
+    review: autonomy-board
+    counterMetric: cost.ai_credits_per_merged_change
+  - id: autonomy.envelope_violations
+    family: autonomy
+    name: Envelope violations
+    definition: Blocked or escalated out-of-envelope attempts per agent and month
+    formula: count(denied actions)
+    source: Hook decisions, Microsoft Sentinel
+    owner: SOC
+    review: autonomy-board
+    counterMetric: autonomy.autonomy_rate
+  - id: autonomy.autonomy_rate
+    family: autonomy
+    name: Autonomy rate per task class
+    definition: Runs completed inside the envelope without human intervention
+    formula: count(runs without intervention) / count(runs)
+    source: Decision records, OpenTelemetry spans
+    owner: AIE
+    review: autonomy-board
+    counterMetric: autonomy.envelope_violations
+
+  # ---------- IP ----------
+  - id: ip.register_coverage
+    family: ip
+    name: IP register coverage
+    definition: Classified repositories divided by all repositories
+    formula: count(repos with ip_class) / count(repos)
+    source: GitHub custom properties, IP register
+    owner: GOV
+    review: ip-review
+    counterMetric: ip.open_access_exceptions
+  - id: ip.time_to_revoke
+    family: ip
+    name: Time to revoke access
+    definition: Contract end or exit date to removal of all access for leavers and suppliers, median
+    formula: median(access_removed_at - contract_end_at)
+    source: Microsoft Entra ID, GitHub audit log, Microsoft Sentinel
+    owner: SOC
+    review: ip-review
+    counterMetric: ip.open_access_exceptions
+  - id: ip.open_access_exceptions
+    family: ip
+    name: Open access exceptions
+    definition: Access exceptions for crown-jewel repositories without expiry or past expiry
+    formula: count(exceptions where expiry missing or passed)
+    source: Waiver register
+    owner: GOV
+    review: ip-review
+    counterMetric: ip.time_to_revoke
+
+  # ---------- cost ----------
+  - id: cost.ai_credits_per_merged_change
+    family: cost
+    name: AI credits per merged change
+    definition: GitHub AI credits consumed per merged pull request, per team and month
+    formula: sum(ai_credits) / count(merged_prs)
+    source: GitHub billing usage report, GitHub pull requests API
+    owner: GOV
+    review: finops-review
+    counterMetric: autonomy.first_pass_acceptance
+  - id: cost.token_budget_use
+    family: cost
+    name: Token budget use per agent
+    definition: Tokens used against quota per agent identity
+    formula: sum(tokens) / quota per agent identity
+    source: Azure API Management token metrics, Microsoft Foundry, Microsoft Cost Management
+    owner: AIE
+    review: finops-review
+    counterMetric: autonomy.autonomy_rate
+  - id: cost.cloud_cost_per_product
+    family: cost
+    name: Cloud cost per product
+    definition: Azure cost by product tag and month
+    formula: sum(cost) by tag product
+    source: Microsoft Cost Management
+    owner: GOV
+    review: finops-review
+    counterMetric: flow.deployment_frequency
+
+  # ---------- people ----------
+  - id: people.developer_satisfaction
+    family: people
+    name: Developer satisfaction
+    definition: Quarterly survey score (1-5) and top three friction points, per team
+    formula: mean(score) per team, minimum five respondents
+    source: Microsoft Forms survey
+    owner: PET
+    review: guideline-review
+    level: [team]
+    counterMetric: people.review_hours
+  - id: people.review_hours
+    family: people
+    name: Review hours per reviewer
+    definition: Hours spent on pull request reviews per reviewer and week, reported as team median
+    formula: median(review_hours) per team
+    source: Pull request timeline, survey
+    owner: PET
+    review: flow-review
+    level: [team]
+    counterMetric: people.developer_satisfaction
+  - id: people.skills_coverage
+    family: people
+    name: Skills coverage
+    definition: People in a role who completed the role learning path
+    formula: count(completed) / count(people in role)
+    source: Training records, Microsoft Learn
+    owner: AIE
+    review: guideline-review
+    counterMetric: people.developer_satisfaction

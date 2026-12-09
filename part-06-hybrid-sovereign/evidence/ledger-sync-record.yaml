@@ -1,0 +1,51 @@
+# Part 6 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: evidence/ledger-sync-record.yaml
+# Purpose: Outbound sync record from a disconnected site. It carries only digests of the local hash-chained
+#          evidence log (intake, revocation, deployment records) at sharing level O0, is released by two
+#          people, and is anchored in Azure confidential ledger on the low side. The ledger receipt returns
+#          with the next import, so both sides can prove the chain was not rewritten.
+# Guidelines: G-S6, G-F4, G-S7
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+#
+# Low side anchoring (example with the azure-confidentialledger Python SDK; check the current API):
+#   client = ConfidentialLedgerClient(endpoint="https://<ledger-name>.confidential-ledger.azure.com",
+#                                     credential=DefaultAzureCredential(), ledger_certificate_path="<cert.pem>")
+#   poller = client.begin_create_ledger_entry({"contents": <this record as compact JSON>},
+#                                             collection_id="ottalla-hp4")
+#   transaction_id = poller.result()["transactionId"]
+# Check on the high side: headHash of this record equals the hash of the last line covered in
+# /var/lib/daedalusforge-intake/evidence-log.jsonl, and previousSyncHead equals headHash of the previous record.
+
+apiVersion: daedalusforge.example/evidence/v1
+kind: LedgerSyncRecord
+id: LS-OTU-0003
+site: ottalla-ot
+direction: high-to-low
+sharingLevel: O0
+localChain:
+  log: /var/lib/daedalusforge-intake/evidence-log.jsonl
+  fromSeq: 41
+  toSeq: 57
+  headHash: "sha256:<hash-of-record-57>"
+  previousSyncHead: "sha256:<hash-of-record-40>"
+content:
+  records: 17
+  types: [intake, revocation, deployment, smoke-test]
+  payload: none                  # digests and counts only, never documents, logs or plant data
+  summary:
+    bundlesAccepted: 1
+    bundlesRejected: 1           # fictional example value: a stale trusted root in a drill
+    revocationListsApplied: 1
+    trustedRootMaxAgeDaysSeen: 6
+redactionCheck:
+  by: "OT security officer, Ottalla"
+  result: passed
+release:
+  twoPerson:
+    - {role: "operations lead, Ottalla", at: "<released-at-utc>"}
+    - {role: "transfer officer, DaedalusForge SRE", at: "<released-at-utc>"}
+anchoring:                       # completed on the low side after the outbound package arrives
+  service: azure-confidential-ledger
+  collectionId: ottalla-hp4
+  transactionId: null            # receipt travels back with the next import bundle
+  anchoredAt: null

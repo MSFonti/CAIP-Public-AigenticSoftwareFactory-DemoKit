@@ -1,0 +1,30 @@
+{
+  "allowedMcpServers": [
+    {
+      "serverUrl": "https://api.githubcopilot.com/*"
+    },
+    {
+      "serverUrl": "https://learn.microsoft.com/api/mcp"
+    },
+    {
+      "serverCommand": [
+        "npx",
+        "-y",
+        "@azure/mcp@<pinned-version>",
+        "server",
+        "start",
+        "--read-only"
+      ]
+    }
+  ],
+  "deniedMcpServers": [
+    {
+      "serverCommand": [
+        "npx",
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "/"
+      ]
+    }
+  ]
+}

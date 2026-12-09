@@ -1,0 +1,162 @@
+# Part 5 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: desired-state/day1-settings.yaml
+# Purpose: Register of the fifteen day-1 settings – plane, owner, enforcing control, evidence and status.
+#          The CISO signs off the security baseline against this file; the drift job and owners keep it current.
+# Guidelines: G-L2-3, G-IP2, G-L8-1, G-L1-2, G-L6-1, G-L6-2, G-L6-4, G-L1-4, G-L5-1, G-L2-2, G-IP4, G-L2-4, G-L1-3,
+#             G-IP7, G-L2-1, G-L2-7, G-L2-8, G-L7-3, G-L7-4, G-L2-5, G-L9-3, G-A5, G-L12-2, G-L13-2
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+#
+# status values: planned | evaluate | enforced | attested (no API; owner attestation)
+# Team codes (Part 1): CFT cloud foundation, PET platform engineering, AIE AI enablement, SEC security engineering,
+# SOC security operations, SRE operations, GOV governance.
+
+register:
+  name: daedalusforge-day1-settings
+  version: 1.0.0
+  owner: PET
+  signed_off_by: CISO            # DaedalusForge: Aylin Demir, after the evaluate phase (illustrative)
+  last_validated: 2026-12-09
+  review_cycle_days: 90
+
+settings:
+  - id: 1
+    plane: identity
+    setting: EMU sign-in through Entra ID with phishing-resistant MFA; compliant device for privileged and partner access
+    why: One managed boundary for code and agents; no personal accounts in the enterprise
+    owner: { accountable: CFT, responsible: [CFT, SEC] }
+    control: entra/conditional-access/ca-admins-phishing-resistant.json
+    evidence: Conditional Access report-only results, then sign-in logs with authentication strength
+    guidelines: [G-L2-3, G-IP2]
+    status: enforced
+  - id: 2
+    plane: identity
+    setting: PIM for GitHub enterprise owners and Azure owners, with approval and expiry
+    why: No standing administrative rights
+    owner: { accountable: CFT, responsible: [CFT] }
+    control: Privileged Identity Management for groups (desired state, quarterly attestation)
+    evidence: PIM activation audit log; access review results
+    guidelines: [G-L2-3]
+    status: attested
+  - id: 3
+    plane: code-and-agents
+    setting: Base permission read; repository creation, forking of private repositories and visibility changes restricted
+    why: Code cannot leak through forks or public repositories
+    owner: { accountable: PET, responsible: [PET] }
+    control: github/terraform/org-baseline.tf (github_organization_settings)
+    evidence: Weekly drift job, exit code 0
+    guidelines: [G-L8-1, G-IP2]
+    status: enforced
+  - id: 4
+    plane: code-and-agents
+    setting: Required custom properties classification, criticality, ai-level, service-id
+    why: Rulesets, gates and agents attach by property
+    owner: { accountable: PET, responsible: [PET, GOV] }
+    control: github/terraform/org-baseline.tf (github_organization_custom_properties)
+    evidence: Repositories without classification (target 0)
+    guidelines: [G-L1-2]
+    status: enforced
+  - id: 5
+    plane: code-and-agents
+    setting: Organisation ruleset on default branches – code-owner review, last-push approval, signed commits, CodeQL
+    why: Second-person merge decision is enforced by the platform
+    owner: { accountable: PET, responsible: [PET] }
+    control: github/terraform/org-baseline.tf (github_organization_ruleset.default_branch)
+    evidence: Rule insights during evaluate; bypass log after activation
+    guidelines: [G-L6-1]
+    status: enforced
+  - id: 6
+    plane: code-and-agents
+    setting: One code security configuration as organisation default – CodeQL default setup, push protection, Dependabot
+    why: Security scanning everywhere without per-repository work
+    owner: { accountable: SEC, responsible: [SEC] }
+    control: REST API code security configurations (no Terraform resource; script and desired state)
+    evidence: Security overview coverage (target 100 percent of active repositories)
+    guidelines: [G-L6-2]
+    status: attested
+  - id: 7
+    plane: code-and-agents
+    setting: Actions policy – GitHub-owned, verified and listed actions only; SHA pinning; read-only default token
+    why: Closes common pipeline supply-chain paths
+    owner: { accountable: PET, responsible: [PET, SEC] }
+    control: github/terraform/org-baseline.tf (github_actions_organization_permissions)
+    evidence: Weekly drift job; workflow lint for unpinned actions
+    guidelines: [G-L6-4]
+    status: enforced
+  - id: 8
+    plane: code-and-agents
+    setting: Copilot desired state – allowed models, cloud agent per ai-level, third-party agents off, MCP allow-list
+    why: Agents only where the repository class allows them
+    owner: { accountable: GOV, responsible: [AIE, PET] }
+    control: AI Controls settings (desired state; REST where available)
+    evidence: Quarterly owner attestation; enterprise audit log for policy changes
+    guidelines: [G-L1-4, G-L5-1]
+    status: attested
+  - id: 9
+    plane: code-and-agents
+    setting: Copilot cloud agent firewall on, recommended allow-list plus registry and package mirrors
+    why: Limits exfiltration after prompt injection
+    owner: { accountable: AIE, responsible: [AIE, SEC] }
+    control: Organisation setting (desired state)
+    evidence: Blocked-request entries in agent session logs
+    guidelines: [G-L2-2, G-IP4]
+    status: attested
+  - id: 10
+    plane: identity
+    setting: Secretless OIDC with immutable subjects – one identity per repository and environment
+    why: No long-lived cloud secrets; trust survives renames and transfers correctly
+    owner: { accountable: CFT, responsible: [PET] }
+    control: infra/bicep/identities/gh-oidc-identity.bicep; .github/workflows/deploy-oidc.yml
+    evidence: Weekly report of app registrations with client secrets (target 0)
+    guidelines: [G-L2-4]
+    status: enforced
+  - id: 11
+    plane: code-and-agents
+    setting: Enterprise audit log streaming to Microsoft Sentinel and to immutable storage
+    why: Detection and evidence from day 1
+    owner: { accountable: SOC, responsible: [SOC, PET] }
+    control: Audit log streaming (REST); data collection rule in the security workspace
+    evidence: Daily ingestion check; analytic rule for enterprise owner changes
+    guidelines: [G-L1-3, G-IP7]
+    status: enforced
+  - id: 12
+    plane: azure
+    setting: Management groups per factory profile; private by default; required sf-service-id tag; allowed regions
+    why: Guardrails are inherited, not configured per subscription
+    owner: { accountable: CFT, responsible: [PET, SEC] }
+    control: infra/bicep/management-groups.bicep; infra/bicep/modules/profile-guardrails.bicep
+    evidence: Policy compliance per management group; what-if in every pull request
+    guidelines: [G-L2-1, G-L2-7, G-L2-8]
+    status: evaluate
+  - id: 13
+    plane: azure
+    setting: Signed and attested images only, verified before deployment and at admission
+    why: Only official pipeline output reaches production
+    owner: { accountable: SEC, responsible: [PET, SRE] }
+    control: .github/workflows/build-attest-sign.yml; .github/workflows/deploy-oidc.yml; notation/trustpolicy.json
+    evidence: gh attestation verify and notation verify results in the deployment summary
+    guidelines: [G-L7-3, G-L7-4]
+    status: enforced
+  - id: 14
+    plane: identity
+    setting: Microsoft Entra Agent ID for every autonomous agent, with a sponsor, registered in Agent 365
+    why: Every agent action traces to an accountable human
+    owner: { accountable: CFT, responsible: [AIE] }
+    control: Microsoft Graph and Agent 365 (desired state; Terraform coverage unverified)
+    evidence: Agents without sponsor (target 0); sponsor access reviews
+    guidelines: [G-L2-5]
+    status: attested
+  - id: 15
+    plane: azure
+    setting: AI gateway before every model endpoint; local authentication disabled on model resources
+    why: Cost and blast radius per agent; one place for limits and metrics
+    owner: { accountable: AIE, responsible: [PET] }
+    control: apim/policies/agents-llm-api.xml
+    evidence: Gateway bypasses in Foundry logs (target 0); token metrics per agent
+    guidelines: [G-L9-3, G-A5, G-L12-2]
+    status: enforced
+
+follow_up_first_weeks:
+  - Defender for Cloud DevOps connectors with Defender CSPM (G-L11-1)
+  - OpenTelemetry contract for applications and agents (G-L10-1)
+  - Azure SRE Agent in Review mode with Reader permissions (G-L10-3, see Part 4)
+  - Product status register desired-state/status-register.yaml, re-checked after each Ignite and Universe (G-L13-2)

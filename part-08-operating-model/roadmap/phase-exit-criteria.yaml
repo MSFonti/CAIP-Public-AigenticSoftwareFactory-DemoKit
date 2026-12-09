@@ -1,0 +1,50 @@
+# Part 8 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: roadmap/phase-exit-criteria.yaml
+# Purpose: Written exit criteria per phase gate and wave; the executive sponsor records go, go with conditions or stop.
+# Guidelines: G-L1-7, G-L1-6, G-L1-1, G-L2-1, G-L2-5, G-L3-1, G-L6-1, G-L6-6, G-L7-3, G-L13-3, G-L13-4, G-L13-5, G-L1-5, G-A1, G-A8, G-A14, G-IP1, G-F20
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+#
+# Record each gate decision as an issue labelled "phase-gate" that links this file at the tagged version
+# and lists every criterion as met, met with condition (owner, expiry) or not met.
+apiVersion: factory.example/v1
+kind: PhaseExitCriteria
+metadata:
+  version: 1.1.0
+  owner: GOV
+  decidedBy: executiveSponsor
+  outcomes: [go, go-with-conditions, stop]
+
+gates:
+  - id: P0-to-P1
+    criteria:
+      - {id: P0-1, text: "Operating model 1.0 merged and check_operating_model.py passes", evidence: "CI run", owner: PET, guideline: G-L1-6}
+      - {id: P0-2, text: "Policy, AI policy and acceptable-use rules approved", evidence: "Policy baseline release", owner: GOV, guideline: G-L1-1}
+      - {id: P0-3, text: "Landing zone, identities for people and workloads and OIDC federation live", evidence: "Deployment record", owner: CFT, guideline: G-L2-1}
+      - {id: P0-4, text: "Every agent identity has a named sponsor", evidence: "Agent registry export", owner: CFT, guideline: G-L2-5}
+      - {id: P0-5, text: "GitHub baseline rulesets enforced in the pilot organisation", evidence: "Ruleset export", owner: PET, guideline: G-L6-1}
+      - {id: P0-6, text: "Budgets for Azure and GitHub AI credits configured before any Copilot rollout", evidence: "Budget configuration", owner: GOV, guideline: G-L13-3}
+      - {id: P0-7, text: "Measurement running with frozen catalogue definitions", evidence: "First collector run", owner: PET, guideline: G-L13-4}
+  - id: P1-to-pilot
+    criteria:
+      - {id: P1-1, text: "Golden path for the pilot stack with agent instructions and spec template", evidence: "Template release", owner: PET, guideline: G-L3-1}
+      - {id: P1-2, text: "Agent catalogue with envelopes at A0 and A1", evidence: "Envelope repository", owner: AIE, guideline: G-A1}
+      - {id: P1-3, text: "Reference pipeline with SBOM, attestation and signing", evidence: "Attestation", owner: SEC, guideline: G-L7-3}
+      - {id: P1-4, text: "Detections for factory and agents; kill switch tested", evidence: "Drill log", owner: SOC, guideline: G-A14}
+      - {id: P1-5, text: "SLOs and observability for the pilot service; SRE agent in review mode", evidence: "Dashboard", owner: SRE, guideline: G-A8}
+      - {id: P1-6, text: "Pilot team trained; champion named", evidence: "Training records", owner: AIE, guideline: G-L13-1}
+      - {id: P1-7, text: "Baseline frozen and tagged; pilot exit criteria agreed", evidence: "Tag baseline-m5-m6", owner: PET, guideline: G-L13-4}
+  - id: pilot-to-wave-1
+    criteria:
+      - {id: PI-1, text: "Pilot product in production through the factory; specification, merge and release decisions recorded", evidence: "Decision records", owner: PRD, guideline: G-L6-6}
+      - {id: PI-2, text: "Baseline versus pilot comparison published at team level with counter-metrics", evidence: "Comparison report", owner: PET, guideline: G-L13-5}
+      - {id: PI-3, text: "No open critical findings; every waiver has an owner and an expiry", evidence: "Waiver register", owner: SEC, guideline: G-L1-5}
+      - {id: PI-4, text: "First autonomy board decisions recorded; demotion path exercised", evidence: "Decision records", owner: AIE, guideline: G-A14}
+      - {id: PI-5, text: "AI credits per merged change inside the agreed budget band", evidence: "FinOps review minutes", owner: GOV, guideline: G-L13-3}
+      - {id: PI-6, text: "Lessons learned in the platform backlog; wave plan approved", evidence: "Backlog", owner: PET, guideline: G-L1-7}
+  - id: wave-to-next-wave
+    criteria:
+      - {id: WA-1, text: "Wave teams onboarded via golden paths; repositories classified", evidence: "IP register", owner: PET, guideline: G-IP1}
+      - {id: WA-2, text: "Support model works - office hours, champions, response time for platform issues", evidence: "Support metrics", owner: PET, guideline: G-L13-1}
+      - {id: WA-3, text: "Flow and quality metrics stable or improving over two consecutive flow reviews", evidence: "Flow dashboard", owner: PET, guideline: G-L13-5}
+      - {id: WA-4, text: "Review hours per reviewer not rising over two consecutive reviews", evidence: "People metrics", owner: PET, guideline: G-L13-5}
+      - {id: WA-5, text: "Partners only after relationship contract and onboarding path", evidence: "Signed contract", owner: GOV, guideline: G-F20}

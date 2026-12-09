@@ -1,0 +1,50 @@
+# Part 6 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: revocation/revocation-list.yaml
+# Purpose: Format of the signed revocation list that DaedalusForge's PSIRT sends to disconnected sites. Offline
+#          sites cannot see online revocation status, so revocation travels as data: pushed as an OCI
+#          artifact, signed with the PSIRT identity, carried in every bundle and, when urgent, alone.
+# Guidelines: G-S4, G-S7, G-L7-4
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+#
+# Rules:
+#   - sequence increases by one per list; a site rejects any list whose sequence is not higher than the
+#     last one applied (no replay of an older list).
+#   - every list is complete: it repeats all entries still in force, so one lost list does not lose a revocation.
+#   - digest entries are applied automatically by scripts/apply-revocation.sh; certificate entries need a
+#     key ceremony because trust stores change only that way.
+# Publish (low side):  oras push daedalusforgefint.azurecr.io/psirt/revocation-list:7 \
+#                        --artifact-type application/vnd.daedalusforge.revocation-list.v1+yaml revocation-list.yaml
+#                      notation sign --key daedalusforge-psirt daedalusforgefint.azurecr.io/psirt/revocation-list@<digest>
+
+apiVersion: daedalusforge.example/psirt/v1
+kind: RevocationList
+metadata:
+  id: RL-0007
+  sequence: 7
+  issuedAt: "<issued-at-utc, e.g. 2027-02-03T14:10:00Z>"
+  issuer: DaedalusForge PSIRT
+  decidedBy: "CISO (accountable), SRE lead (responsible for delivery)"
+spec:
+  scope: [ottalla-ot]
+  acknowledgeWithinHours: 24          # illustrative; acknowledgement returns through the out-of-band PSIRT channel
+  entries:
+    - type: artifact-digest
+      digest: "sha256:<digest-copilot-api-3.5.2>"
+      repository: assetops/copilot-api
+      version: 3.5.2
+      reason: "actively exploited vulnerability <cve-id>; fixed in 3.6.0"
+      action: block-and-remove
+      since: "<since-utc>"
+    - type: artifact-digest
+      digest: "sha256:<digest-copilot-model-3.5.0>"
+      repository: assetops/copilot-model
+      version: 3.5.0
+      reason: "evaluation regression found after release; replaced by 3.6.0"
+      action: block-and-remove
+      since: "<since-utc>"
+    - type: signing-certificate
+      fingerprint: "sha256:<certificate-fingerprint>"
+      subject: "C=CH, ST=Zurich, L=Zurich, O=DaedalusForge AG, OU=F-INT, CN=DaedalusForge F-INT Release Signing (2026)"
+      reason: "planned rotation; certificate superseded"
+      invalidSignaturesAfter: "<cut-off-utc>"
+      action: trust-store-update-by-key-ceremony

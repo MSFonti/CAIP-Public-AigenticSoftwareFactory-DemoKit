@@ -1,0 +1,148 @@
+# Part 5 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: .github/workflows/drift-detection.yml
+# Purpose: Weekly drift detection for the GitHub baseline (terraform plan -detailed-exitcode) and the Azure
+#          management-group baseline (az deployment tenant what-if); opens or updates one issue labelled "drift".
+# Guidelines: G-L1-1, G-L2-7, G-L6-1
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+#
+# The environment baseline-read has a federated credential with read-only roles (Reader on mg-daedalusforge, Key Vault
+# Secrets User on kv-daedalusforge-baseline, Storage Blob Data Reader on the Terraform state).
+# Variables: AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID, FACTORY_APP_ID, FACTORY_APP_INSTALLATION_ID,
+# TF_STATE_ACCOUNT, TF_STATE_RG, TENANT_ROOT_GROUP_ID.
+
+name: drift-detection
+
+on:
+  schedule:
+    - cron: "0 5 * * 1"               # Mondays 05:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: drift-detection
+  cancel-in-progress: false
+
+jobs:
+  github-baseline:
+    runs-on: ubuntu-latest
+    environment: baseline-read
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      exitcode: ${{ steps.plan.outputs.exitcode }}
+    steps:
+      - uses: actions/checkout@<full-commit-sha>                 # v4
+
+      - uses: hashicorp/setup-terraform@<full-commit-sha>        # v3
+        with:
+          terraform_wrapper: false      # keep the real exit code of terraform plan
+
+      - name: Sign in to Azure with OIDC
+        uses: azure/login@<full-commit-sha>                    # v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Plan with detailed exit code
+        id: plan
+        env:
+          ARM_USE_OIDC: "true"
+          ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          GITHUB_APP_ID: ${{ vars.FACTORY_APP_ID }}
+          GITHUB_APP_INSTALLATION_ID: ${{ vars.FACTORY_APP_INSTALLATION_ID }}
+        run: |
+          pem_file="${RUNNER_TEMP}/factory-app.pem"
+          az keyvault secret show --vault-name kv-daedalusforge-baseline --name factory-app-pem \
+            --query value -o tsv > "${pem_file}"
+          GITHUB_APP_PEM_FILE="$(cat "${pem_file}")"
+          export GITHUB_APP_PEM_FILE
+          terraform -chdir=github/terraform init -input=false \
+            -backend-config="storage_account_name=${{ vars.TF_STATE_ACCOUNT }}" \
+            -backend-config="resource_group_name=${{ vars.TF_STATE_RG }}" \
+            -backend-config="container_name=tfstate" \
+            -backend-config="key=github-daedalusforge.tfstate"
+          set +e
+          terraform -chdir=github/terraform plan -input=false -lock=false -detailed-exitcode -no-color \
+            -var-file=daedalusforge.tfvars > "${RUNNER_TEMP}/github-plan.txt"
+          code=$?
+          set -e
+          rm -f "${pem_file}"
+          echo "exitcode=${code}" >> "${GITHUB_OUTPUT}"
+          if [ "${code}" -eq 1 ]; then echo "::error::terraform plan failed"; exit 1; fi   # 0 = clean, 2 = drift
+
+      - name: Keep the plan as evidence
+        uses: actions/upload-artifact@<full-commit-sha>          # v4
+        with:
+          name: github-plan
+          path: ${{ runner.temp }}/github-plan.txt
+          retention-days: 90
+
+  azure-baseline:
+    runs-on: ubuntu-latest
+    environment: baseline-read
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      changes: ${{ steps.whatif.outputs.changes }}
+    steps:
+      - uses: actions/checkout@<full-commit-sha>                 # v4
+
+      - name: Sign in to Azure with OIDC
+        uses: azure/login@<full-commit-sha>                    # v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+
+      - name: What-if for management groups and policies
+        id: whatif
+        run: |
+          az deployment tenant what-if --location switzerlandnorth \
+            --template-file infra/bicep/management-groups.bicep \
+            --parameters tenantRootGroupId="${{ vars.TENANT_ROOT_GROUP_ID }}" \
+            --no-pretty-print > "${RUNNER_TEMP}/azure-whatif.json"
+          changes=$(jq '[.changes[] | select(.changeType != "NoChange" and .changeType != "Ignore")] | length' \
+            "${RUNNER_TEMP}/azure-whatif.json")
+          echo "changes=${changes}" >> "${GITHUB_OUTPUT}"
+
+      - name: Keep the what-if result as evidence
+        uses: actions/upload-artifact@<full-commit-sha>          # v4
+        with:
+          name: azure-whatif
+          path: ${{ runner.temp }}/azure-whatif.json
+          retention-days: 90
+
+  report:
+    needs: [github-baseline, azure-baseline]
+    if: needs.github-baseline.outputs.exitcode == '2' || needs.azure-baseline.outputs.changes != '0'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the drift issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          GITHUB_DRIFT: ${{ needs.github-baseline.outputs.exitcode }}
+          AZURE_CHANGES: ${{ needs.azure-baseline.outputs.changes }}
+        run: |
+          title="Drift in factory-baseline"
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          body="Scheduled drift detection found differences between code and live configuration.
+          - GitHub plan exit code: ${GITHUB_DRIFT} (2 = drift)
+          - Azure what-if changes: ${AZURE_CHANGES}
+          - Evidence: ${run_url}
+          Owner action: revert the manual change by pull request, or accept it and update the code."
+          existing=$(gh issue list --label drift --state open --search "${title} in:title" --json number --jq '.[0].number // empty')
+          if [ -n "${existing}" ]; then
+            gh issue comment "${existing}" --body "${body}"
+          else
+            gh issue create --title "${title}" --label drift --body "${body}"
+          fi

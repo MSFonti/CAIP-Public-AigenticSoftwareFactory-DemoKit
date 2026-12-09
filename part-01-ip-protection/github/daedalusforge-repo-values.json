@@ -1,0 +1,44 @@
+{
+  "batches": [
+    {
+      "repository_names": ["assetops-scheduling"],
+      "properties": [
+        {"property_name": "ip_level", "value": "IP-5"},
+        {"property_name": "ip_class", "value": ["IA1-code", "IA2-intent", "IA7-test-assets"]},
+        {"property_name": "crown_jewel", "value": "yes"},
+        {"property_name": "owner_team", "value": "scheduling"},
+        {"property_name": "shipping_form", "value": ["saas-api-boundary", "ip-3-managed-app", "ip-5-sealed"]}
+      ]
+    },
+    {
+      "repository_names": ["assetops-copilot"],
+      "properties": [
+        {"property_name": "ip_level", "value": "IP-4"},
+        {"property_name": "ip_class", "value": ["IA1-code", "IA3-agent-assets", "IA4-models-knowledge"]},
+        {"property_name": "crown_jewel", "value": "yes"},
+        {"property_name": "owner_team", "value": "copilot"},
+        {"property_name": "shipping_form", "value": ["saas-api-boundary", "ip-3-managed-app", "ip-2-binary-attested"]}
+      ]
+    },
+    {
+      "repository_names": ["assetops-platform"],
+      "properties": [
+        {"property_name": "ip_level", "value": "IP-2"},
+        {"property_name": "ip_class", "value": ["IA1-code", "IA5-build-know-how", "IA6-operations-know-how"]},
+        {"property_name": "crown_jewel", "value": "no"},
+        {"property_name": "owner_team", "value": "platform"},
+        {"property_name": "shipping_form", "value": ["saas-api-boundary", "ip-3-managed-app", "ip-2-binary-attested"]}
+      ]
+    },
+    {
+      "repository_names": ["factory-baseline"],
+      "properties": [
+        {"property_name": "ip_level", "value": "IP-4"},
+        {"property_name": "ip_class", "value": ["IA5-build-know-how", "IA6-operations-know-how", "IA9-contracts-register"]},
+        {"property_name": "crown_jewel", "value": "no"},
+        {"property_name": "owner_team", "value": "platform"},
+        {"property_name": "shipping_form", "value": ["internal-only"]}
+      ]
+    }
+  ]
+}

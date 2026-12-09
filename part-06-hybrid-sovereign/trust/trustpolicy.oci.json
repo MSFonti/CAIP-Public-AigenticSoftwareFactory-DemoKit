@@ -1,0 +1,90 @@
+{
+  "version": "1.0",
+  "trustPolicies": [
+    {
+      "name": "daedalusforge-assetops-releases",
+      "registryScopes": [
+        "registry.ot.ottalla.local/quarantine/assetops/platform-api",
+        "registry.ot.ottalla.local/quarantine/assetops/scheduling-engine",
+        "registry.ot.ottalla.local/quarantine/assetops/copilot-api",
+        "registry.ot.ottalla.local/quarantine/assetops/copilot-model",
+        "registry.ot.ottalla.local/quarantine/assetops/charts/assetops",
+        "registry.ot.ottalla.local/quarantine/assetops/passport",
+        "registry.ot.ottalla.local/trusted/assetops/platform-api",
+        "registry.ot.ottalla.local/trusted/assetops/scheduling-engine",
+        "registry.ot.ottalla.local/trusted/assetops/copilot-api",
+        "registry.ot.ottalla.local/trusted/assetops/copilot-model",
+        "registry.ot.ottalla.local/trusted/assetops/charts/assetops",
+        "registry.ot.ottalla.local/trusted/assetops/passport"
+      ],
+      "signatureVerification": {
+        "level": "strict",
+        "override": {
+          "revocation": "log"
+        }
+      },
+      "trustStores": [
+        "ca:daedalusforge-fint-release",
+        "tsa:daedalusforge-tsa"
+      ],
+      "trustedIdentities": [
+        "x509.subject: C=CH, ST=Zurich, L=Zurich, O=DaedalusForge AG, OU=F-INT, CN=DaedalusForge F-INT Release Signing"
+      ]
+    },
+    {
+      "name": "daedalusforge-platform-policies",
+      "registryScopes": [
+        "registry.ot.ottalla.local/quarantine/platform/policy-bundle",
+        "registry.ot.ottalla.local/trusted/platform/policy-bundle"
+      ],
+      "signatureVerification": {
+        "level": "strict",
+        "override": {
+          "revocation": "log"
+        }
+      },
+      "trustStores": [
+        "ca:daedalusforge-platform-policy",
+        "tsa:daedalusforge-tsa"
+      ],
+      "trustedIdentities": [
+        "x509.subject: C=CH, ST=Zurich, L=Zurich, O=DaedalusForge AG, OU=Platform Engineering, CN=DaedalusForge Platform Policy Signing"
+      ]
+    },
+    {
+      "name": "daedalusforge-psirt-revocation",
+      "registryScopes": [
+        "registry.ot.ottalla.local/quarantine/psirt/revocation-list",
+        "registry.ot.ottalla.local/trusted/psirt/revocation-list"
+      ],
+      "signatureVerification": {
+        "level": "strict",
+        "override": {
+          "revocation": "log"
+        }
+      },
+      "trustStores": [
+        "ca:daedalusforge-psirt",
+        "tsa:daedalusforge-tsa"
+      ],
+      "trustedIdentities": [
+        "x509.subject: C=CH, ST=Zurich, L=Zurich, O=DaedalusForge AG, OU=PSIRT, CN=DaedalusForge PSIRT Signing"
+      ]
+    },
+    {
+      "name": "ottalla-local-images",
+      "registryScopes": [
+        "*"
+      ],
+      "signatureVerification": {
+        "level": "strict"
+      },
+      "trustStores": [
+        "ca:ottalla-ot-countersign"
+      ],
+      "trustedIdentities": [
+        "x509.subject: C=CH, ST=Bern, O=Ottalla Utilities, OU=OT Platform, CN=Ottalla OT Countersign"
+      ]
+    }
+  ]
+}

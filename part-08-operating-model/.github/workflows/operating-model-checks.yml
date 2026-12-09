@@ -1,0 +1,58 @@
+# Part 8 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: .github/workflows/operating-model-checks.yml
+# Purpose: Required checks for the operating model and the metric catalogue on every pull request, plus a weekly
+#          baseline collection run that uploads CSV files for the flow review.
+# Guidelines: G-L1-6, G-L13-4, G-L13-5
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+# Pin actions to full commit SHAs in production. Repository variables: GH_ENTERPRISE, BASELINE_REPOS (space separated).
+# Secret COPILOT_METRICS_TOKEN: a GitHub App token with "Enterprise Copilot metrics" (read) and "Pull requests" (read).
+# Installation tokens expire after one hour - in production, mint the token in a preceding step instead of storing it.
+name: operating-model-checks
+on:
+  pull_request:
+    paths:
+      - "factory/**"
+      - "metrics/**"
+      - "tools/**"
+  schedule:
+    - cron: "30 5 * * 1"          # Mondays 05:30 UTC, before the Tuesday flow review
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml==6.0.2
+      - name: Operating model (G-L1-6)
+        run: python tools/check_operating_model.py factory/operating-model.yaml --cadences factory/cadences.yaml
+      - name: Metric catalogue (G-L13-5)
+        run: python tools/check_catalogue.py metrics/metrics-catalogue.yaml --cadences factory/cadences.yaml
+  collect:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Collect the last seven days
+        env:
+          GH_TOKEN: ${{ secrets.COPILOT_METRICS_TOKEN }}
+          GH_ENTERPRISE: ${{ vars.GH_ENTERPRISE }}
+          BASELINE_REPOS: ${{ vars.BASELINE_REPOS }}
+        run: |
+          SINCE=$(date -u -d '7 days ago' +%F)
+          END=$(date -u -d '2 days ago' +%F)
+          python tools/baseline-collector.py pulls --repos $BASELINE_REPOS --since "$SINCE"
+          python tools/baseline-collector.py copilot --start "$SINCE" --end "$END"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: baseline-weekly
+          path: out/*.csv
+          retention-days: 90

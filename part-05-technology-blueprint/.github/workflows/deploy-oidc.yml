@@ -1,0 +1,104 @@
+# Part 5 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: .github/workflows/deploy-oidc.yml
+# Purpose: Reusable deployment workflow – signs in to Azure with OIDC (no secrets), verifies build provenance and the
+#          Notation signature of the image digest, then deploys to Azure Container Apps.
+# Guidelines: G-L2-4, G-L7-4
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+#
+# Replace every <full-commit-sha> with the commit SHA of the action release you reviewed (Actions policy: SHA pins).
+# Repository or environment variables (identifiers, not secrets): AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID.
+# The environment named in the caller (for example prod) carries the required reviewers for the release decision.
+
+name: deploy-oidc
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: "Image reference by digest, for example <acr-login-server>/assetops-scheduling@sha256:<digest>"
+        type: string
+        required: true
+      environment:
+        description: "GitHub environment; the federated credential subject ends with :environment:<name>"
+        type: string
+        required: true
+      container-app:
+        description: "Name of the Azure Container App"
+        type: string
+        required: true
+      resource-group:
+        description: "Resource group of the Container App"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      id-token: write          # only this job may request an OIDC token
+      attestations: read
+    env:
+      IMAGE_REF: ${{ inputs.image }}
+    steps:
+      - name: Check out trust material
+        uses: actions/checkout@<full-commit-sha>          # v4
+
+      - name: Refuse tags – digests only
+        run: |
+          case "${IMAGE_REF}" in
+            *@sha256:*) echo "Image is referenced by digest." ;;
+            *) echo "::error::Deploy by digest only (G-L7-4)."; exit 1 ;;
+          esac
+
+      - name: Sign in to Azure with OIDC
+        uses: azure/login@<full-commit-sha>               # v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Log in to the registry with the Azure identity
+        run: |
+          registry="${IMAGE_REF%%/*}"
+          az acr login --name "${registry%%.*}"
+
+      - name: Verify build provenance attestation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh attestation verify "oci://${IMAGE_REF}" \
+            --owner "${GITHUB_REPOSITORY_OWNER}" \
+            --signer-workflow "${GITHUB_REPOSITORY_OWNER}/factory-baseline/.github/workflows/build-attest-sign.yml"
+
+      - name: Set up Notation
+        uses: notaryproject/notation-action/setup@<full-commit-sha>   # v1
+        with:
+          version: "1.3.2"
+
+      - name: Verify the Notation signature
+        run: |
+          notation cert add --type ca --store daedalusforge-signing-roots .github/certs/signing-root.crt
+          notation cert add --type tsa --store daedalusforge-tsa .github/certs/msft-identity-verification-root-cert-authority-2020.crt
+          notation policy import --force .github/notation/trustpolicy.json
+          notation verify "${IMAGE_REF}"
+
+      - name: Deploy the verified digest
+        run: |
+          az containerapp update \
+            --name "${{ inputs.container-app }}" \
+            --resource-group "${{ inputs.resource-group }}" \
+            --image "${IMAGE_REF}"
+
+      - name: Record the deployment
+        run: |
+          {
+            echo "### Deployment"
+            echo "- Image: \`${IMAGE_REF}\`"
+            echo "- Environment: ${{ inputs.environment }}"
+            echo "- Provenance and signature verified before deployment"
+          } >> "${GITHUB_STEP_SUMMARY}"

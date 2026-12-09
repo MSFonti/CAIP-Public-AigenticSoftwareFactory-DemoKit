@@ -1,0 +1,136 @@
+# Part 7 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: contracts/xc-fab-mobile-inspection.yaml
+# Purpose: Machine-readable relationship contract DaedalusForge <-> Fabrikam Engineering (development partner
+#          that builds the Mobile Inspection module in its own factory). Twin of the signed agreement.
+# Guidelines: G-F20, G-F12, G-F21, G-F22, G-F2, G-F3
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+# All names are fictional. CRA positions are technical orientation, not legal advice.
+apiVersion: daedalusforge.factory/v1
+kind: RelationshipContract
+metadata:
+  id: XC-FAB
+  version: 1.0.0
+  title: Development of the AssetOps Mobile Inspection module by Fabrikam Engineering
+  owner: Luca Rossi (Head of Integration and Assurance, DaedalusForge)
+  legalBasis:
+    - Framework development agreement FDA-2026-07 (DaedalusForge / Fabrikam)
+    - Data processing annex DPA-FAB-01 (Swiss FADP; GDPR Art. 28 where EU data is processed)
+  validFrom: 2026-09-15
+  validUntil: 2028-09-14
+  legalReview:
+    by: DaedalusForge legal counsel
+    date: 2026-09-10
+relationshipType: development-partner
+parties:
+  - name: DaedalusForge AG
+    role: producer
+    tenant: <daedalusforge-tenant-id>
+    factoryProfiles: [F-DEV, F-INT, F-OPS]
+    psirtContact: psirt@daedalusforge.example
+  - name: Fabrikam Engineering
+    role: development-partner
+    tenant: <fabrikam-tenant-id>
+    factoryProfiles: [F-DEV, F-INT]
+    psirtContact: security@fabrikam.example
+products:
+  - name: AssetOps Mobile Inspection (module of DaedalusForge AssetOps)
+    versions: ">=2.0.0"
+    craRoles:
+      manufacturer: DaedalusForge AG
+      otherParties:
+        - party: Fabrikam Engineering
+          position: Development service provider; does not place Mobile Inspection on the market under its own name
+      basis: DaedalusForge integrates the module into AssetOps and makes AssetOps available; due diligence on the module as a component (CRA Art. 13(5))
+    ipOwnership: Source code and build scripts pass to DaedalusForge at every accepted T2 transfer (assignment clause FDA-2026-07 section 9)
+    supportPeriodEnd: 2031-12-31
+transferPoints:
+  - id: T1
+    name: Intent - specification hand-over
+    from: DaedalusForge AG
+    to: Fabrikam Engineering
+    content:
+      - Reviewed specification with acceptance-criterion IDs (exported from daedalusforge/assetops-platform)
+      - Constitution and coding guidelines for the module
+      - DaedalusForge security baseline as checks (no credentials, no production data)
+    channel: Signed OCI package in DaedalusForge's outbound registry, pulled by Fabrikam
+    senderRelease: DaedalusForge product owner Mobile Inspection (H8a)
+    receiverAcceptance: Fabrikam delivery lead (H8b)
+  - id: T2
+    name: Source and signed artefacts hand-over per release
+    from: Fabrikam Engineering
+    to: DaedalusForge AG
+    content:
+      - Release tag of fabrikam/assetops-mobile-inspection and a source archive of that tag
+      - API container image (by digest) and the mobile app package
+      - GitHub artifact attestations (build provenance and CycloneDX SBOM) as Sigstore bundles
+      - Application passport and test report that maps every acceptance criterion to a test
+    channel: Fabrikam transfer registry, pulled by DaedalusForge with a read-only token
+    senderRelease: Fabrikam delivery lead (H8a)
+    receiverAcceptance: Luca Rossi, DaedalusForge F-INT (H8b)
+evidenceRequired:
+  - item: Build provenance attestation for the API image and the app package
+    format: SLSA provenance v1 via GitHub artifact attestations, signed in a reusable workflow of fabrikam/factory-workflows
+    at: T2
+    verification: gh attestation verify --owner fabrikam --signer-repo fabrikam/factory-workflows (see .github/workflows/verify-partner-attestations.yml)
+  - item: SBOM
+    format: CycloneDX 1.6 or later, attested with predicate type https://cyclonedx.org/bom
+    at: T2
+    verification: SBOM attestation verified; DaedalusForge re-scans the SBOM with its own tools
+  - item: Acceptance-criterion coverage
+    format: JSON report, every criterion ID mapped to at least one passing test
+    at: T2
+    verification: DaedalusForge required check from Part 2 re-run on the source tag
+  - item: Licence report
+    format: SPDX licence identifiers per dependency
+    at: T2
+    verification: Allowlist check in the DaedalusForge entry gate
+access:
+  deployment: none
+  agentsInForeignFactory: forbidden
+  agentRequests:
+    maxAutonomy: A1
+    personalData: forbidden
+    ipClassifiedContent: forbidden
+  credentials:
+    - name: fabrikam-transfer-pull
+      holder: DaedalusForge F-INT pipeline (GitHub environment inbound-fabrikam)
+      kind: Azure Container Registry repository-scoped token, read only
+      scope: fabrikamtransfer.azurecr.io/transfer/assetops-mobile-inspection
+      expires: 2027-09-14
+    - name: daedalusforge-outbound-pull
+      holder: Fabrikam delivery pipeline
+      kind: Azure Container Registry repository-scoped token, read only
+      scope: daedalusforgeoutbound.azurecr.io/specs/mobile-inspection
+      expires: 2027-09-14
+reportingClock:
+  hops:
+    - event: Fabrikam learns of a vulnerability or suspected exploitation affecting Mobile Inspection
+      from: Fabrikam Engineering
+      to: DaedalusForge PSIRT
+      within: PT4H
+      channel: psirt@daedalusforge.example and PSIRT hotline
+    - event: DaedalusForge needs a fix for a reported vulnerability in Mobile Inspection
+      from: DaedalusForge PSIRT
+      to: Fabrikam delivery lead
+      within: PT4H
+      channel: Signed request through the exchange gateway
+  manufacturerDuties:
+    earlyWarning: PT24H
+    notification: PT72H
+    finalReport:
+      vulnerability: 14 days after a corrective measure is available
+      severeIncident: 1 month
+    submittedBy: DaedalusForge PSIRT lead through the ENISA Single Reporting Platform (never an agent)
+  parallelRegimes: []
+exit:
+  noticePeriod: P3M
+  transferPoint: T2
+  handOver:
+    - Final source archive, build scripts and reusable workflows needed to rebuild the module in DaedalusForge's factory
+    - Open issues, known vulnerabilities and VEX statements
+  revokeAccessWithin: P1D
+  dataReturnOrDeletion: Fabrikam deletes DaedalusForge specifications and test data within 30 days and confirms in a signed letter
+  evidenceRetentionYears: 10
+audit:
+  customer: Yearly, on 20 working days' notice
+  authorities: On request through DaedalusForge

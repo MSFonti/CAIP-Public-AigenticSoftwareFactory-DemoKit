@@ -1,0 +1,205 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://daedalusforge.example/factory/schemas/relationship-contract.schema.json",
+  "$comment": "Part 7 · The AI-Driven Software Factory on Microsoft · Starter Kit. File: contracts/relationship-contract.schema.json. Purpose: JSON Schema for the machine-readable relationship contract (G-F20, G-F12, G-F21, G-F22). Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.",
+  "title": "Relationship contract (machine-readable twin of the signed agreement)",
+  "type": "object",
+  "required": ["apiVersion", "kind", "metadata", "relationshipType", "parties", "products", "transferPoints", "evidenceRequired", "access", "reportingClock", "exit"],
+  "additionalProperties": false,
+  "properties": {
+    "apiVersion": { "const": "daedalusforge.factory/v1" },
+    "kind": { "const": "RelationshipContract" },
+    "metadata": {
+      "type": "object",
+      "required": ["id", "version", "title", "owner", "legalBasis", "validFrom", "validUntil", "legalReview"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^XC-[A-Z]{3}$" },
+        "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+        "title": { "type": "string" },
+        "owner": { "type": "string", "description": "Person who owns the transfer points of this relationship" },
+        "legalBasis": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+        "validFrom": { "type": "string", "format": "date" },
+        "validUntil": { "type": "string", "format": "date" },
+        "legalReview": {
+          "type": "object",
+          "required": ["by", "date"],
+          "properties": { "by": { "type": "string" }, "date": { "type": "string", "format": "date" } }
+        }
+      }
+    },
+    "relationshipType": { "enum": ["development-partner", "component-supplier", "customer"] },
+    "serviceModel": { "enum": ["SM1", "SM2a", "SM2b", "SM3", "SM4"] },
+    "parties": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "required": ["name", "role", "psirtContact"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "role": { "enum": ["producer", "development-partner", "supplier", "customer"] },
+          "tenant": { "type": "string" },
+          "factoryProfiles": { "type": "array", "items": { "enum": ["F-DEV", "F-INT", "F-OPS"] } },
+          "psirtContact": { "type": "string" }
+        }
+      }
+    },
+    "products": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "craRoles", "supportPeriodEnd"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "versions": { "type": "string" },
+          "craRoles": {
+            "type": "object",
+            "required": ["manufacturer"],
+            "additionalProperties": false,
+            "properties": {
+              "manufacturer": { "type": "string" },
+              "operator": { "type": "string" },
+              "otherParties": { "type": "array", "items": { "type": "object", "required": ["party", "position"], "properties": { "party": { "type": "string" }, "position": { "type": "string" } } } },
+              "upstream": { "type": "array", "items": { "type": "object", "required": ["component", "manufacturer", "contract"], "properties": { "component": { "type": "string" }, "manufacturer": { "type": "string" }, "contract": { "type": "string" } } } },
+              "basis": { "type": "string" }
+            }
+          },
+          "ipOwnership": { "type": "string" },
+          "supportPeriodEnd": { "type": "string", "format": "date" }
+        }
+      }
+    },
+    "transferPoints": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "from", "to", "senderRelease", "receiverAcceptance", "content"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "enum": ["T1", "T2", "T3", "T4"] },
+          "name": { "type": "string" },
+          "from": { "type": "string" },
+          "to": { "type": "string" },
+          "content": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+          "channel": { "type": "string" },
+          "senderRelease": { "type": "string", "description": "Human role that releases (H8a)" },
+          "receiverAcceptance": { "type": "string", "description": "Human role that accepts (H8b)" },
+          "additionalApproval": { "type": "string" }
+        }
+      }
+    },
+    "evidenceRequired": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["item", "format", "at"],
+        "additionalProperties": false,
+        "properties": {
+          "item": { "type": "string" },
+          "format": { "type": "string" },
+          "at": { "enum": ["T1", "T2", "T3", "T4"] },
+          "verification": { "type": "string" }
+        }
+      }
+    },
+    "access": {
+      "type": "object",
+      "required": ["deployment", "agentsInForeignFactory", "credentials"],
+      "additionalProperties": false,
+      "properties": {
+        "deployment": { "enum": ["none", "azure-lighthouse", "workload-identity-federation", "managed-application"] },
+        "agentsInForeignFactory": { "const": "forbidden" },
+        "agentRequests": {
+          "type": "object",
+          "properties": {
+            "maxAutonomy": { "enum": ["A0", "A1"] },
+            "personalData": { "const": "forbidden" },
+            "ipClassifiedContent": { "const": "forbidden" }
+          }
+        },
+        "credentials": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "holder", "scope", "expires"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string" },
+              "holder": { "type": "string" },
+              "kind": { "type": "string" },
+              "scope": { "type": "string" },
+              "expires": { "type": "string", "format": "date" }
+            }
+          }
+        },
+        "changeApproval": { "type": "string" }
+      }
+    },
+    "reportingClock": {
+      "type": "object",
+      "required": ["hops", "manufacturerDuties"],
+      "additionalProperties": false,
+      "properties": {
+        "hops": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["event", "from", "to", "within"],
+            "additionalProperties": false,
+            "properties": {
+              "event": { "type": "string" },
+              "from": { "type": "string" },
+              "to": { "type": "string" },
+              "within": { "type": "string", "pattern": "^P(T\\d+H|\\d+D|T\\d+M)$" },
+              "channel": { "type": "string" }
+            }
+          }
+        },
+        "manufacturerDuties": {
+          "type": "object",
+          "required": ["earlyWarning", "notification"],
+          "properties": {
+            "earlyWarning": { "type": "string" },
+            "notification": { "type": "string" },
+            "finalReport": { "type": "object" },
+            "submittedBy": { "type": "string" }
+          }
+        },
+        "parallelRegimes": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "exit": {
+      "type": "object",
+      "required": ["noticePeriod", "revokeAccessWithin", "evidenceRetentionYears"],
+      "additionalProperties": false,
+      "properties": {
+        "noticePeriod": { "type": "string" },
+        "transferPoint": { "enum": ["T2", "T3", "T4"] },
+        "handOver": { "type": "array", "items": { "type": "string" } },
+        "revokeAccessWithin": { "type": "string" },
+        "dataReturnOrDeletion": { "type": "string" },
+        "evidenceRetentionYears": { "type": "integer", "minimum": 10 }
+      }
+    },
+    "audit": {
+      "type": "object",
+      "properties": {
+        "customer": { "type": "string" },
+        "authorities": { "type": "string" }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "relationshipType": { "const": "customer" } } },
+      "then": { "required": ["serviceModel"] }
+    }
+  ]
+}

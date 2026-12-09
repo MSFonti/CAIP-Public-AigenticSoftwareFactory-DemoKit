@@ -1,0 +1,29 @@
+{
+  "Name": "DaedalusForge SRE agent scheduling A3 (ENV-SRE-assetops-scheduling v1.2.0)",
+  "IsCustom": true,
+  "Description": "Reversible mitigations only for the AssetOps scheduling service: restart, slot swap to last known good, autoscale change (bounded to 10 by Azure Policy), feature flags in the dedicated scheduling flag store. No delete, no restore, no role or policy changes. Generated from ENV-SRE-assetops-scheduling v1.2.0 - do not edit by hand.",
+  "Actions": [
+    "Microsoft.Web/sites/restart/action",
+    "Microsoft.Web/sites/slotsswap/action",
+    "Microsoft.Web/sites/slots/slotsswap/action",
+    "Microsoft.Insights/autoscalesettings/read",
+    "Microsoft.Insights/autoscalesettings/write"
+  ],
+  "NotActions": [
+    "Microsoft.Web/sites/delete",
+    "Microsoft.Web/sites/slots/delete",
+    "Microsoft.Insights/autoscalesettings/delete",
+    "Microsoft.Authorization/*/write",
+    "Microsoft.Authorization/*/delete"
+  ],
+  "DataActions": [
+    "Microsoft.AppConfiguration/configurationStores/keyValues/read",
+    "Microsoft.AppConfiguration/configurationStores/keyValues/write"
+  ],
+  "NotDataActions": [
+    "Microsoft.AppConfiguration/configurationStores/keyValues/delete"
+  ],
+  "AssignableScopes": [
+    "/subscriptions/<ops-ch-saas-subscription-id>/resourceGroups/rg-assetops-scheduling-prod-chn"
+  ]
+}

@@ -1,0 +1,101 @@
+# Part 7 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: federation/federation-register.yaml
+# Purpose: One register for the whole federation: relationships, service model, CRA position per hop,
+#          transfer points, cross-boundary credentials with expiry, and notification chains with clock budgets.
+#          Read by scripts/notification_clock.py.
+# Guidelines: G-F20, G-F21, G-F22, G-F10, G-F12
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+# All names are fictional; all durations are illustrative contract values (ISO 8601).
+apiVersion: daedalusforge.factory/v1
+kind: FederationRegister
+metadata:
+  owner: Luca Rossi (Head of Integration and Assurance)
+  accountable: DaedalusForge governance board
+  reviewed: 2026-12-01
+  nextReview: 2027-03-01
+home:
+  organisation: DaedalusForge AG
+  factories:
+    - name: daedalusforge-dev-int
+      profiles: [F-DEV, F-INT]
+      azure: mg-daedalusforge/mg-f-dev, mg-daedalusforge/mg-f-int
+      github: enterprise daedalusforge (Enterprise Managed Users)
+    - name: ops-ch-saas
+      profiles: [F-OPS]
+      azure: mg-daedalusforge/mg-f-ops/ops-ch-saas
+      serviceModel: SM1
+relationships:
+  - id: REL-FAB
+    counterparty: Fabrikam Engineering
+    type: development-partner
+    direction: upstream
+    contract: contracts/xc-fab-mobile-inspection.yaml
+    transferPoints: [T1, T2]
+    craPosition: DaedalusForge is manufacturer of AssetOps including Mobile Inspection; Fabrikam is a development service provider
+    credentials:
+      - {name: fabrikam-transfer-pull, holder: DaedalusForge F-INT pipeline, expires: 2027-09-14}
+      - {name: daedalusforge-outbound-pull, holder: Fabrikam delivery pipeline, expires: 2027-09-14}
+    agentIdentitiesAcrossBoundary: 0
+    status: active
+  - id: REL-LIT
+    counterparty: Litware
+    type: component-supplier
+    direction: upstream
+    contract: contracts/xc-lit-docmodel.yaml          # not included in the Starter Kit; same schema as the two examples
+    transferPoints: [T3]
+    craPosition: Litware is manufacturer of the document-understanding model; DaedalusForge exercises due diligence (Art. 13(5)) and reports component flaws upstream (Art. 13(6))
+    intake: scripts/supplier_intake.py (model card, SBOM, licence, digests)
+    credentials:
+      - {name: litware-model-feed-pull, holder: DaedalusForge F-INT pipeline, expires: 2027-06-30}
+    agentIdentitiesAcrossBoundary: 0
+    status: active
+  - id: REL-ATL
+    counterparty: Atlantis Healthcare
+    type: customer
+    direction: downstream
+    serviceModel: SM2a
+    contract: contracts/xc-atl-assetops-paas.yaml
+    transferPoints: [T1, T3, T4]
+    craPosition: DaedalusForge named manufacturer (prudent default for customer-specific PaaS); Atlantis operator with NIS2 and ISG duties
+    delegation: infra/lighthouse/atlantis-delegation.bicep
+    credentials:
+      - {name: lighthouse-release-pipeline, holder: DaedalusForge release pipeline service principal, expires: 2031-12-31}
+      - {name: lighthouse-support-jit, holder: DaedalusForge support engineers (eligible, PIM), expires: 2031-12-31}
+    agentIdentitiesAcrossBoundary: 0
+    status: active
+  - id: REL-OTU
+    counterparty: Ottalla Utilities
+    type: customer
+    direction: downstream
+    serviceModel: SM3
+    contract: contracts/xc-otu-product-edition.yaml   # not included in the Starter Kit; same schema as the two examples
+    transferPoints: [T3]
+    craPosition: DaedalusForge is manufacturer of the product edition; Ottalla operator (critical infrastructure, ISG)
+    transfer: Signed bundles with two-person import and offline verification (Part 6)
+    credentials: []
+    agentIdentitiesAcrossBoundary: 0
+    status: active
+policy:
+  maxAwarenessDelay: PT8H            # design rule: hops before the manufacturer's PSIRT must fit into this budget
+  manufacturerEarlyWarning: PT24H     # CRA Art. 14, counted from the manufacturer's awareness
+  manufacturerNotification: PT72H
+  planConservatively: true            # also plan the 24 h from the first detection anywhere in the chain
+chains:
+  - id: CH-ATL-LIT
+    description: Atlantis detects suspected exploitation in document intake (Litware model inside AssetOps)
+    detectedBy: Atlantis Healthcare
+    manufacturers: [DaedalusForge AG, Litware]
+    hops:
+      - {name: atlantis-to-daedalusforge, from: Atlantis Healthcare, to: DaedalusForge PSIRT, within: PT4H, contract: XC-ATL}
+      - {name: daedalusforge-to-litware, from: DaedalusForge PSIRT, to: Litware PSIRT, within: PT4H, contract: XC-LIT}
+    operatorDeadlines:
+      - {party: Atlantis Healthcare, regime: Swiss ISG, within: PT24H}
+  - id: CH-OTU-FAB
+    description: Ottalla detects suspected exploitation in Mobile Inspection (disconnected site, out-of-band channel)
+    detectedBy: Ottalla Utilities
+    manufacturers: [DaedalusForge AG]
+    hops:
+      - {name: ottalla-to-daedalusforge, from: Ottalla Utilities, to: DaedalusForge PSIRT, within: PT4H, contract: XC-OTU}
+      - {name: daedalusforge-to-fabrikam, from: DaedalusForge PSIRT, to: Fabrikam delivery lead, within: PT4H, contract: XC-FAB}
+    operatorDeadlines:
+      - {party: Ottalla Utilities, regime: Swiss ISG, within: PT24H}

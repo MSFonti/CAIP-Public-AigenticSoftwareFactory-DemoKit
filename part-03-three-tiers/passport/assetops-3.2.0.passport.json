@@ -1,0 +1,95 @@
+{
+  "apiVersion": "factory.example/v1",
+  "kind": "ApplicationPassport",
+  "metadata": {
+    "product": "assetops-platform",
+    "version": "3.2.0",
+    "purl": "pkg:oci/assetops-platform@sha256:913ed050a994e566131259cf1d416427fa9d980526e2d917dea061ed930115d0?repository_url=daedalusforgefint.azurecr.io/apps",
+    "passportVersion": 4,
+    "createdAt": "2027-03-15T08:10:00Z"
+  },
+  "identity": {
+    "manufacturer": "DaedalusForge AG",
+    "productOwner": "AssetOps product management",
+    "psirtContact": "psirt@daedalusforge.example"
+  },
+  "trail": [
+    { "stage": "intent", "instance": "daedalusforge-core", "profile": "F-DEV", "output": "reviewed specs with acceptance-criterion IDs", "decision": "H1", "at": "2027-02-01T09:00:00Z" },
+    { "stage": "build", "instance": "daedalusforge-core", "profile": "F-DEV", "output": "signed changes, build provenance, SBOM", "decision": "H2", "at": "2027-03-12T16:40:00Z" },
+    { "stage": "assure", "instance": "daedalusforge-core", "profile": "F-INT", "output": "trust level, risk document, countersignature", "decision": "H4", "at": "2027-03-15T07:55:00Z" },
+    { "stage": "transfer", "instance": "daedalusforge-core", "profile": "F-INT", "output": "transfer bundle for ops-ch-saas", "decision": "H8a", "at": "2027-03-15T10:05:00Z" },
+    { "stage": "operate", "instance": "ops-ch-saas", "profile": "F-OPS", "output": "accepted release, admission policy passed", "decision": "H8b", "at": "2027-03-16T13:20:00Z" }
+  ],
+  "intent": {
+    "spec": "specs/maintenance-threshold-alerts/spec.md",
+    "acceptanceCriteria": "specs/maintenance-threshold-alerts/acceptance.feature",
+    "adrs": ["adr/0012-tenant-isolation.md", "adr/0015-scheduling-api-boundary.md"]
+  },
+  "composition": {
+    "sbom": {
+      "format": "CycloneDX",
+      "specVersion": "1.6",
+      "path": "sbom/assetops-platform-3.2.0.cdx.json",
+      "digest": "sha256:fe9025c6182832a4f2064fd609fc2e2974391762623a70359e4f11bbe99730ca"
+    },
+    "suppliedComponents": [
+      { "name": "mobile-inspection-api", "supplier": "Fabrikam Engineering", "purl": "pkg:oci/mobile-inspection-api?repository_url=daedalusforgefint.azurecr.io/partners" },
+      { "name": "document-understanding-model", "supplier": "Litware" }
+    ]
+  },
+  "provenance": {
+    "attestations": ["slsa-provenance", "sbom", "passport"],
+    "sourceRepository": "daedalusforge/assetops-platform",
+    "sourceRepositoryId": "812345678",
+    "signerWorkflow": "daedalusforge/assetops-platform/.github/workflows/build.yml"
+  },
+  "evidence": {
+    "tests": "evidence/junit/",
+    "scans": "evidence/sarif/",
+    "acceptanceTestRun": "https://github.com/daedalusforge/assetops-platform/actions/runs/1000000001"
+  },
+  "vulnerabilityStatus": {
+    "vex": "vex/assetops-platform-3.2.0.openvex.json",
+    "openActivelyExploited": 0,
+    "openCritical": 0
+  },
+  "assurance": {
+    "trustLevel": "TL2",
+    "riskAssessment": "risk/assetops-platform-3.2.0-risk.md",
+    "countersignedBy": "f-int-signing@daedalusforge.example",
+    "assuredAt": "2027-03-15T07:55:00Z",
+    "releaseDecision": "H4"
+  },
+  "operations": {
+    "slo": "ops/slo.yaml",
+    "runbooks": "ops/runbooks/",
+    "rollback": "ops/rollback.md",
+    "envelopeProposal": "ops/envelope-sre.yaml",
+    "serviceGraphFragment": "graph/assetops-platform.json",
+    "feedbackContract": "contracts/feedback-contract.yaml",
+    "telemetryContract": { "semconv": "1.x (pinned per release)", "signals": ["traces", "metrics", "logs"], "personalData": "forbidden" }
+  },
+  "regulatory": {
+    "craRole": "manufacturer",
+    "craClass": "default",
+    "serviceModel": "SM1",
+    "supportPeriodEnd": "2032-12-31",
+    "cvdContact": "psirt@daedalusforge.example"
+  },
+  "ip": {
+    "licence": "LicenseRef-DaedalusForge-Proprietary",
+    "crownJewel": false,
+    "shippingForm": "api-boundary",
+    "aiUseStatement": "letters/ai-use-statement.yaml"
+  },
+  "transfers": [
+    {
+      "transferPoint": "T3",
+      "from": "daedalusforge-core",
+      "to": "ops-ch-saas",
+      "bundleDigest": "sha256:e049ab7ff07dafde0cf2c9f918f96a8d751443a433ac2976980c42ba23dcf1f2",
+      "senderRelease": { "decision": "H8a", "role": "transfer owner (Head of Integration and Assurance)", "at": "2027-03-15T10:05:00Z", "record": "ledger://daedalusforge-core/exchange/2027-03-15-0007" },
+      "receiverAcceptance": { "decision": "H8b", "role": "acceptance owner (SRE lead, ops-ch-saas)", "at": "2027-03-16T13:20:00Z", "record": "ledger://ops-ch-saas/exchange/2027-03-16-0002" }
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "displayName": "CA001 DaedalusForge factory - privileged roles and owners - require phishing-resistant MFA",
+  "state": "enabledForReportingButNotEnforced",
+  "conditions": {
+    "users": {
+      "includeRoles": [
+        "<role-template-id-global-administrator>",
+        "<role-template-id-privileged-role-administrator>",
+        "<role-template-id-conditional-access-administrator>",
+        "<role-template-id-application-administrator>"
+      ],
+      "includeGroups": [
+        "<group-object-id-github-enterprise-owners>",
+        "<group-object-id-azure-mg-daedalusforge-owners>"
+      ],
+      "excludeGroups": [
+        "<group-object-id-break-glass-accounts>"
+      ]
+    },
+    "applications": {
+      "includeApplications": [
+        "All"
+      ]
+    },
+    "clientAppTypes": [
+      "all"
+    ]
+  },
+  "grantControls": {
+    "operator": "AND",
+    "builtInControls": [],
+    "authenticationStrength": {
+      "id": "00000000-0000-0000-0000-000000000004"
+    }
+  },
+  "sessionControls": {
+    "signInFrequency": {
+      "isEnabled": true,
+      "type": "hours",
+      "value": 4,
+      "frequencyInterval": "timeBased",
+      "authenticationType": "primaryAndSecondaryAuthentication"
+    }
+  }
+}

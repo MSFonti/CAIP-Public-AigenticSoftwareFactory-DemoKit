@@ -1,0 +1,72 @@
+# Part 7 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: .github/workflows/customer-policy-check.yml
+# Purpose: Required pull-request check in daedalusforge/assetops-platform: Atlantis's policies (requirements from T1) are
+#          checked in every pull request that touches infrastructure as code. Generates the PSRule rules from the
+#          customer profile, fails on unmapped customer policies, runs PSRule for Azure and uploads SARIF plus the
+#          conformity-matrix skeleton as evidence for the application passport.
+# Guidelines: G-F13, G-F14, G-F5
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+# Make it required through a repository ruleset ("Require status checks to pass": customer-policy-check / atlantis-policies).
+name: customer-policy-check
+
+on:
+  pull_request:
+    paths:
+      - "infra/**"
+      - "customer-profile/**"
+      - "scripts/policy_to_psrule.py"
+      - "ps-rule.yaml"
+
+permissions:
+  contents: read
+  security-events: write          # upload SARIF to code scanning as conformity evidence
+
+jobs:
+  atlantis-policies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PyYAML
+        run: python -m pip install --disable-pip-version-check pyyaml==6.0.2
+
+      - name: Generate checks from Atlantis's policy profile
+        run: |
+          python scripts/policy_to_psrule.py \
+            --profile customer-profile/atlantis-policy-profile.yaml \
+            --assignments customer-profile/export/assignments.json \
+            --out-dir .
+
+      - name: Run PSRule for Azure (Azure baseline plus Atlantis rules)
+        uses: microsoft/ps-rule@v2.9.0       # latest release on 2026-12-09; pin to a commit SHA in production
+        with:
+          modules: PSRule.Rules.Azure
+          inputPath: infra/
+          option: ps-rule.yaml
+          outputFormat: Sarif
+          outputPath: reports/ps-rule-results.sarif
+
+      - name: Upload SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: reports/ps-rule-results.sarif
+          category: customer-policy-atlantis
+
+      - name: Keep conformity evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: conformity-atlantis-${{ github.event.pull_request.number }}
+          path: |
+            reports/conformity-matrix.csv
+            reports/ps-rule-results.sarif
+            .ps-rule/Atlantis.Rule.yaml
+          retention-days: 90

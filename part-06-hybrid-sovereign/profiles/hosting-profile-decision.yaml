@@ -1,0 +1,128 @@
+# Part 6 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: profiles/hosting-profile-decision.yaml
+# Purpose: Decide the hosting profile (HP1 to HP5) per workload from four questions, place the
+#          development, integration and operations factories, and list the cloud-only features
+#          that need a tested fallback before go-live.
+# Guidelines: G-S1, G-S2, G-S8
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+#
+# How to use: keep this file in the governance repository (for example factory-baseline/policies/sovereignty/).
+# Changes go through a pull request reviewed by governance (GOV) and platform engineering (PET);
+# a downgrade to a less controlled profile needs a documented risk acceptance (H6).
+
+version: 1.1.0
+owner: GOV
+reviewCycleDays: 90
+
+# Answer the questions per workload. The first matching rule wins (top-down).
+questions:
+  - id: Q1-no-network-path
+    text: >-
+      Does the operator forbid any network path between the site and the internet,
+      so that data can only cross by one-way transfer (diode or media)?
+  - id: Q2-survive-disconnect
+    text: >-
+      Must the workload keep running and stay manageable for days or weeks without any
+      connection to a cloud control plane?
+  - id: Q3-customer-infrastructure
+    text: >-
+      Must data and operations stay on infrastructure the customer owns (residency, latency,
+      OT segmentation), while a managed outbound connection to Azure is acceptable?
+  - id: Q4-provider-access-control
+    text: >-
+      Is the workload confidential or regulated, so that it needs own keys, residency and
+      oversight of provider access in the public cloud?
+
+rules:
+  - id: R1
+    when: {Q1-no-network-path: true}
+    hostingProfile: HP5
+    factories: {F-DEV: HP2, F-INT-low: HP2, F-INT-high: HP5, F-OPS: HP5}
+    transfer: {medium: one-way-diode-or-write-once-media, twoPersonImport: true, maxTrustedRootAgeDays: 30}
+    telemetryExportMax: O0
+  - id: R2
+    when: {Q2-survive-disconnect: true}
+    hostingProfile: HP4
+    factories: {F-DEV: HP2, F-INT-low: HP2, F-INT-high: HP4, F-OPS: HP4}
+    transfer: {medium: write-once-media-by-courier, twoPersonImport: true, maxTrustedRootAgeDays: 30}
+    telemetryExportMax: O1
+  - id: R3
+    when: {Q3-customer-infrastructure: true}
+    hostingProfile: HP3
+    factories: {F-DEV: HP2, F-INT-low: HP2, F-OPS: HP3}
+    transfer: {medium: registry-pull-over-private-link, twoPersonImport: false}
+    telemetryExportMax: O2
+  - id: R4
+    when: {Q4-provider-access-control: true}
+    hostingProfile: HP2
+    factories: {F-DEV: HP2, F-INT-low: HP2, F-OPS: HP2}
+    transfer: {medium: registry, twoPersonImport: false}
+    telemetryExportMax: O2
+  - id: R5
+    when: {}
+    hostingProfile: HP1
+    factories: {F-DEV: HP1, F-INT-low: HP1, F-OPS: HP1}
+    transfer: {medium: registry, twoPersonImport: false}
+    telemetryExportMax: O2
+
+# The five profiles as used in the reference model (November 2026 addendum).
+hostingProfiles:
+  HP1: {name: public-cloud, controlPlane: azure, connectivity: always}
+  HP2:
+    name: sovereign-public-cloud
+    controlPlane: azure
+    connectivity: always
+    controls: [data-residency, customer-managed-keys, external-key-management, customer-lockbox, data-guardian-where-available]
+  HP3: {name: sovereign-private-cloud-connected, controlPlane: azure-arc, connectivity: management-only}
+  HP4: {name: sovereign-private-cloud-disconnected, controlPlane: local, connectivity: none-required}
+  HP5: {name: air-gapped-enclave, controlPlane: local, connectivity: none, transfer: one-way}
+
+# DaedalusForge's decisions (fictional example values).
+workloads:
+  - name: assetops-saas
+    answers: {Q1-no-network-path: false, Q2-survive-disconnect: false, Q3-customer-infrastructure: false, Q4-provider-access-control: true}
+    hostingProfile: HP2
+    landingZone: ops-ch-saas
+  - name: assetops-atlantis-paas
+    answers: {Q1-no-network-path: false, Q2-survive-disconnect: false, Q3-customer-infrastructure: false, Q4-provider-access-control: true}
+    hostingProfile: HP2
+    landingZone: ops-atlantis
+    note: runs in Atlantis's own Azure tenant
+  - name: assetops-ottalla-edition
+    answers: {Q1-no-network-path: false, Q2-survive-disconnect: true, Q3-customer-infrastructure: true, Q4-provider-access-control: true}
+    hostingProfile: HP4
+    landingZone: ops-ottalla
+    note: >-
+      Ottalla runs the edition on Azure Local with disconnected operations in its OT network.
+      DaedalusForge's ops-ottalla subscription only holds the export staging area and the inbound reports.
+
+# Cloud-only features: no go-live in HP4 or HP5 without a tested fallback (G-S2).
+featureGaps:
+  - feature: copilot-cloud-agent
+    lostIn: [HP4, HP5]
+    fallback: "Copilot CLI with a local model provider and offline mode, or no agent; autonomy stays at A1 (propose)"
+    tested: true
+  - feature: hosted-foundry-models
+    lostIn: [HP4, HP5]
+    fallback: "Foundry Local on Azure Local with an imported, signed and evaluated model"
+    tested: true
+  - feature: azure-sre-agent
+    lostIn: [HP4, HP5]
+    fallback: "Ottalla runbooks plus phone support from DaedalusForge SRE; no remote access"
+    tested: true
+  - feature: online-revocation-status
+    lostIn: [HP4, HP5]
+    fallback: "fresh trusted root per import (max age 30 days, illustrative) plus signed revocation list"
+    tested: true
+  - feature: cloud-security-correlation
+    lostIn: [HP4, HP5]
+    fallback: "Ottalla's local SIEM with detection rules imported through the transfer station"
+    tested: false
+
+# Update calendar (G-S8): what crosses how often (illustrative).
+updateCalendar:
+  - {item: assetops-release, cadence: monthly}
+  - {item: trusted-root-and-revocation-list, cadence: every-import}
+  - {item: vulnerability-database, cadence: weekly}
+  - {item: copilot-model, cadence: per-model-version}
+  - {item: azure-local-platform-update, cadence: as-published, note: "plan with the Azure Local disconnected update guidance"}

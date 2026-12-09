@@ -1,0 +1,115 @@
+# Part 8 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: factory/cadences.yaml
+# Purpose: The four governance cadences (plus continuous demotion and phase gates) with chair,
+#          participants, inputs, decisions and evidence. Ids must match factory/operating-model.yaml.
+# Guidelines: G-L1-6, G-L1-5, G-L1-7, G-L13-1, G-L13-2, G-L13-3, G-A14
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+apiVersion: factory.example/v1
+kind: Cadences
+metadata:
+  version: 1.1.0
+  owner: PET
+  timezone: Europe/Zurich
+
+cadences:
+  - id: automatic-demotion
+    group: continuous
+    every: continuous
+    chair: SOC
+    participants: [governance-agent, AIE, SRE]
+    inputs: [envelope violation attempts, agent-caused incidents, exhausted error budgets, telemetry gaps, unevaluated model or prompt changes]
+    decides: Demotion by at least one level per task class (automatic)
+    evidence: Demotion pull request in the envelope repository; signal-to-demotion time
+    reviewedIn: autonomy-board
+
+  - id: flow-review
+    group: weekly
+    every: week
+    slot: Tuesday 09:00, 30 minutes per product team
+    chair: factoryProductOwner
+    participants: [product team, PET, AIE coach]
+    inputs: [flow dashboard, waiting time at specification, merge and release decisions, review hours per reviewer]
+    decides: Improvement actions and platform backlog items
+    evidence: Action log in GitHub Projects
+
+  - id: autonomy-board
+    group: monthly
+    every: month
+    slot: first Thursday, 60 minutes
+    chair: autonomyBoard
+    participants: [SEC, SRE, AIE, PET, service owners]
+    quorum: [SEC, SRE]
+    inputs: [promotion requests with evidence packs, demotion log, new tools and models, machine-approval requests]
+    decides: Promotions one level at a time (H7), new tools and models, rules for irreversible actions
+    evidence: Decision records linked from the envelope pull request
+
+  - id: finops-review
+    group: monthly
+    every: month
+    slot: second Monday, 45 minutes
+    chair: executiveSponsor
+    participants: [finance, PET, AIE, SOC]
+    inputs: [GitHub AI credit usage and budgets, Azure Cost Management by product tag, token use per agent identity]
+    decides: Budgets, quotas and cost-center changes
+    evidence: Budget changes as code
+
+  - id: risk-review
+    group: monthly
+    every: month
+    slot: second Monday, 30 minutes after the FinOps review
+    chair: executiveSponsor
+    participants: [SEC, PRD]
+    inputs: [open exceptions and waivers with expiry]
+    decides: Close, extend or accept (H6)
+    evidence: Waiver register
+
+  - id: ip-review
+    group: quarterly
+    every: quarter
+    chair: ipOwner
+    participants: [GOV, SEC, legal]
+    inputs: [IP register coverage, time to revoke access, exfiltration alerts, partner disclosures]
+    decides: Improvements and IP-level changes (H9)
+    evidence: Quarterly IP report
+
+  - id: guideline-review
+    group: quarterly
+    every: quarter
+    chair: factoryProductOwner
+    participants: [guideline owners, GOV]
+    inputs: [guideline versions, drift issues, exceptions, overdue last_validated dates]
+    decides: MINOR and MAJOR guideline changes and rollout rings (pilot, wave 1, all)
+    evidence: factory-baseline release
+
+  - id: access-review
+    group: quarterly
+    every: quarter
+    chair: CFT
+    participants: [agent sponsors, managers]
+    inputs: [Microsoft Entra access reviews for people, workloads and agents]
+    decides: Continue or revoke access
+    evidence: Access review results
+
+  - id: status-recheck
+    group: post-event
+    after: [Microsoft Ignite, GitHub Universe]
+    dueWithinWorkingDays: 15
+    chair: factoryProductOwner
+    participants: [AIE, SEC, CFT]
+    inputs: [Book of News, GitHub changelog, Microsoft Learn release notes, retirement notices]
+    decides: Product status register updates (usually PATCH or MINOR guideline changes)
+    evidence: Status register commit
+    events2026:
+      - {event: GitHub Universe 2026, dates: 2026-10-28/2026-10-29}
+      - {event: Microsoft Ignite 2026, dates: 2026-11-17/2026-11-20}
+    knownDeadlines:
+      - {item: Microsoft Sentinel only in the Defender portal, date: 2027-03-31}
+
+  - id: phase-gate
+    group: per-phase
+    after: [P0, P1, pilot, each-wave]
+    chair: executiveSponsor
+    participants: [all team leads]
+    inputs: [roadmap/phase-exit-criteria.yaml checklist]
+    decides: Go, go with conditions, or stop (G-L1-7)
+    evidence: Gate decision record (issue linking the completed checklist)

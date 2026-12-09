@@ -1,0 +1,89 @@
+# Part 7 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: customer-profile/atlantis-policy-profile.yaml
+# Purpose: Atlantis's policy set received at T1, turned into requirement IDs. Each requirement names the Atlantis policy
+#          assignment it comes from and how DaedalusForge checks it: as a PSRule rule in every pull request, or only in the
+#          customer twin (a test subscription with Atlantis's initiative in deny mode). Input for scripts/policy_to_psrule.py.
+# Guidelines: G-F13, G-F5, G-F14
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+apiVersion: daedalusforge.factory/v1
+kind: CustomerPolicyProfile
+metadata:
+  customer: Atlantis Healthcare
+  contract: XC-ATL
+  profileVersion: 3.1.0
+  receivedAt: 2026-10-06
+  transferPoint: T1
+  bundle: atlantisregistry.azurecr.io/policy/assetops-profile:3.1.0
+  bundleDigest: sha256:<digest-of-signed-bundle>
+  policyOwner: Atlantis policy owner
+  acceptedBy: Luca Rossi (H8b)
+  specApproval: Joint specification approval (H1) on 2026-10-09
+rulePrefix: Atlantis
+requirements:
+  - id: REQ-ATL-NET-01
+    title: Storage accounts deny public network access
+    assignment: atlantis-storage-no-public-access
+    check:
+      type: psrule
+      resourceType: Microsoft.Storage/storageAccounts
+      condition:
+        field: properties.publicNetworkAccess
+        equals: Disabled
+  - id: REQ-ATL-TLS-02
+    title: Storage accounts require TLS 1.2 or later
+    assignment: atlantis-storage-min-tls
+    check:
+      type: psrule
+      resourceType: Microsoft.Storage/storageAccounts
+      condition:
+        field: properties.minimumTlsVersion
+        equals: TLS1_2
+  - id: REQ-ATL-LOC-03
+    title: Resources only in Switzerland North or Switzerland West
+    assignment: atlantis-allowed-locations
+    check:
+      type: psrule
+      resourceType: ""
+      condition:
+        field: location
+        in: [switzerlandnorth, switzerlandwest, global]
+  - id: REQ-ATL-KV-04
+    title: Key vaults have purge protection enabled
+    assignment: atlantis-keyvault-purge-protection
+    check:
+      type: psrule
+      resourceType: Microsoft.KeyVault/vaults
+      condition:
+        field: properties.enablePurgeProtection
+        equals: true
+  - id: REQ-ATL-SQL-05
+    title: Azure SQL logical servers use Microsoft Entra-only authentication
+    assignment: atlantis-sql-entra-only
+    check:
+      type: psrule
+      resourceType: Microsoft.Sql/servers
+      condition:
+        field: properties.administrators.azureADOnlyAuthentication
+        equals: true
+  - id: REQ-ATL-TAG-06
+    title: Every resource carries the data-classification tag
+    assignment: atlantis-require-classification-tag
+    check:
+      type: psrule
+      resourceType: ""
+      condition:
+        field: tags.data-classification
+        exists: true
+  - id: REQ-ATL-LOG-07
+    title: Diagnostic settings send logs to Atlantis's central Log Analytics workspace
+    assignment: atlantis-diagnostics-central-workspace
+    check:
+      type: twin
+      note: DeployIfNotExists policy; verified after deployment into the customer twin, not in the pull request
+exceptions:
+  register: customer-profile/exceptions.yaml
+  approver: Atlantis policy owner
+  expiryRequired: true
+adoption:
+  mode: pull-request-only
+  reviewer: Luca Rossi

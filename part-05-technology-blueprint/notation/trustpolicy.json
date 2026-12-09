@@ -1,0 +1,23 @@
+{
+  "version": "1.0",
+  "trustPolicies": [
+    {
+      "name": "daedalusforge-assetops-images",
+      "registryScopes": [
+        "<acr-login-server>/assetops-scheduling",
+        "<acr-login-server>/assetops-copilot",
+        "<acr-login-server>/assetops-platform"
+      ],
+      "signatureVerification": {
+        "level": "strict"
+      },
+      "trustStores": [
+        "ca:daedalusforge-signing-roots",
+        "tsa:daedalusforge-tsa"
+      ],
+      "trustedIdentities": [
+        "x509.subject: CN=DaedalusForge AG, O=DaedalusForge AG, L=Zurich, ST=Zurich, C=CH"
+      ]
+    }
+  ]
+}

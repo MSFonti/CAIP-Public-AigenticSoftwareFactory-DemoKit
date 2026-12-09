@@ -1,0 +1,139 @@
+# Part 5 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: .github/workflows/build-attest-sign.yml
+# Purpose: Central reusable release build – build and push by digest, SPDX SBOM, provenance and SBOM attestations
+#          (actions/attest v4), Notation signature with the Artifact Signing plug-in and an RFC 3161 timestamp.
+# Guidelines: G-L7-3, G-L7-4, G-L2-4
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+#
+# Product repositories call this workflow by tag or SHA from daedalusforge/factory-baseline (precondition for SLSA Build L3).
+# Variables (identifiers, not secrets): AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID, ACR_LOGIN_SERVER,
+# AS_ACCOUNT_NAME, AS_ACCOUNT_URI, AS_CERT_PROFILE, SBOM_TOOL_VERSION.
+# The identity behind AZURE_CLIENT_ID needs AcrPush on the build registry and the Artifact Signing certificate
+# profile signer role on the signing account.
+
+name: build-attest-sign
+
+on:
+  workflow_call:
+    inputs:
+      image-name:
+        description: "Repository name in the registry, for example assetops-scheduling"
+        type: string
+        required: true
+      context:
+        description: "Docker build context"
+        type: string
+        default: "."
+    outputs:
+      digest:
+        description: "Digest of the pushed image"
+        value: ${{ jobs.build-attest-sign.outputs.digest }}
+
+permissions:
+  contents: read
+
+env:
+  NOTATION_VERSION: "1.3.2"
+  AS_PLUGIN_URL: "https://github.com/Azure/artifact-signing-notation-plugin/releases/download/v1.0.0/notation-azure-artifactsigning_1.0.0_linux_amd64.tar.gz"
+  AS_PLUGIN_SHA256: "2f45891a14aa9c88c9bee3d11a887c1adbe9d2d24e50de4bc4b4fa3fe595292f"
+  TSA_URL: "http://timestamp.acs.microsoft.com/"
+
+jobs:
+  build-attest-sign:
+    runs-on: ubuntu-latest
+    environment: build                   # federated credential subject ends with :environment:build
+    permissions:
+      contents: read
+      id-token: write                    # Azure sign-in and Sigstore signing certificate for attestations
+      attestations: write
+      artifact-metadata: write           # storage record for the attested artifact
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    env:
+      IMAGE: ${{ vars.ACR_LOGIN_SERVER }}/${{ inputs.image-name }}
+    steps:
+      - uses: actions/checkout@<full-commit-sha>                     # v4
+
+      - name: Sign in to Azure with OIDC
+        uses: azure/login@<full-commit-sha>                        # v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Log in to the build registry
+        run: az acr login --name "${ACR_LOGIN_SERVER%%.*}"
+        env:
+          ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
+
+      - uses: docker/setup-buildx-action@<full-commit-sha>           # v3
+
+      - name: Build and push by digest
+        id: push
+        uses: docker/build-push-action@<full-commit-sha>             # v6
+        with:
+          context: ${{ inputs.context }}
+          push: true
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          provenance: false                  # provenance comes from actions/attest below
+
+      - name: Install a pinned sbom-tool release
+        run: |
+          curl -sSLo sbom-tool "https://github.com/microsoft/sbom-tool/releases/download/${SBOM_TOOL_VERSION}/sbom-tool-linux-x64"
+          chmod +x sbom-tool
+        env:
+          SBOM_TOOL_VERSION: ${{ vars.SBOM_TOOL_VERSION }}
+
+      - name: Generate the SPDX SBOM
+        run: |
+          mkdir -p out
+          ./sbom-tool generate -b ./out -bc "${{ inputs.context }}" \
+            -pn "${{ inputs.image-name }}" -pv "${{ github.sha }}" \
+            -ps "DaedalusForge AG" \
+            -nsb "https://sbom.daedalusforge.example/${{ inputs.image-name }}" \
+            -di "${IMAGE}@${{ steps.push.outputs.digest }}"
+
+      - name: Attest build provenance
+        uses: actions/attest@<full-commit-sha>                       # v4
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+      - name: Attest the SBOM
+        uses: actions/attest@<full-commit-sha>                       # v4
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          sbom-path: out/_manifest/spdx_2.2/manifest.spdx.json
+          push-to-registry: true
+
+      - name: Set up Notation
+        uses: notaryproject/notation-action/setup@<full-commit-sha>  # v1
+        with:
+          version: ${{ env.NOTATION_VERSION }}
+
+      - name: Sign with Notation and Artifact Signing
+        uses: notaryproject/notation-action/sign@<full-commit-sha>   # v1
+        with:
+          plugin_name: azure-artifactsigning
+          plugin_url: ${{ env.AS_PLUGIN_URL }}
+          plugin_checksum: ${{ env.AS_PLUGIN_SHA256 }}
+          key_id: ${{ vars.AS_CERT_PROFILE }}
+          target_artifact_reference: ${{ env.IMAGE }}@${{ steps.push.outputs.digest }}
+          signature_format: cose
+          timestamp_url: ${{ env.TSA_URL }}
+          timestamp_root_cert: .github/certs/msft-identity-verification-root-cert-authority-2020.crt
+          plugin_config: |-
+            accountName=${{ vars.AS_ACCOUNT_NAME }}
+            baseUrl=${{ vars.AS_ACCOUNT_URI }}
+            certProfile=${{ vars.AS_CERT_PROFILE }}
+
+      - name: Summary
+        run: |
+          {
+            echo "### Release build"
+            echo "- Image: \`${IMAGE}@${{ steps.push.outputs.digest }}\`"
+            echo "- Attestations: build provenance, SPDX SBOM (pushed as referrers)"
+            echo "- Signature: Notation, Artifact Signing, timestamped"
+          } >> "${GITHUB_STEP_SUMMARY}"

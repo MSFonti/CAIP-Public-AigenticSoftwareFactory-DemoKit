@@ -1,0 +1,56 @@
+<!--
+Part 5 · The AI-Driven Software Factory on Microsoft · Starter Kit
+File: apim/policies/agents-llm-api.xml
+Purpose: API-scope policy of the AI gateway in front of Foundry model deployments. Validates the agent's Entra token,
+         limits tokens per agent identity, emits token metrics per agent and envelope, and calls the backend with the
+         gateway's managed identity (no API keys).
+Guidelines: G-L12-2, G-L9-3, G-A5, G-L13-3
+Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+
+Named values: {{tenant-id}} and {{gateway-audience}} are API Management named values, not Starter Kit placeholders.
+Limits per agent come from the agent envelope (Part 4); rate breaches return 429, quota breaches 403.
+Counters are kept per gateway; they do not aggregate across regional gateways of a multi-region instance.
+Single-quoted attributes keep the file well-formed XML for linting.
+-->
+<policies>
+  <inbound>
+    <base />
+    <!-- Only Entra-issued tokens; agents call with their Microsoft Entra Agent ID -->
+    <validate-azure-ad-token tenant-id="{{tenant-id}}" output-token-variable-name="jwt">
+      <audiences>
+        <audience>{{gateway-audience}}</audience>
+      </audiences>
+    </validate-azure-ad-token>
+    <!-- Never forward client-supplied keys to the model backend -->
+    <set-header name="api-key" exists-action="delete" />
+    <!-- One counter per agent identity (object ID claim) -->
+    <llm-token-limit
+        counter-key='@(((Jwt)context.Variables["jwt"]).Claims.GetValueOrDefault("oid", "unknown"))'
+        tokens-per-minute="20000"
+        token-quota="2000000"
+        token-quota-period="Daily"
+        estimate-prompt-tokens="false"
+        remaining-quota-tokens-header-name="x-daedalusforge-remaining-quota"
+        tokens-consumed-variable-name="daedalusforgeTokensConsumed" />
+    <!-- Token metrics per agent and envelope for dashboards and FinOps -->
+    <llm-emit-token-metric namespace="daedalusforge-agents">
+      <dimension name="agent-id" value='@(((Jwt)context.Variables["jwt"]).Claims.GetValueOrDefault("oid", "unknown"))' />
+      <dimension name="envelope-id" value='@(context.Request.Headers.GetValueOrDefault("x-envelope-id", "none"))' />
+      <dimension name="API ID" />
+    </llm-emit-token-metric>
+    <set-backend-service backend-id="foundry-models" />
+    <authentication-managed-identity resource="https://cognitiveservices.azure.com" />
+  </inbound>
+  <backend>
+    <base />
+  </backend>
+  <outbound>
+    <base />
+  </outbound>
+  <on-error>
+    <base />
+    <set-header name="x-daedalusforge-gateway-error" exists-action="override">
+      <value>@(context.LastError.Reason)</value>
+    </set-header>
+  </on-error>
+</policies>

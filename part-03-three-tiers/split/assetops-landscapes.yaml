@@ -1,0 +1,88 @@
+# Part 3 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: split/assetops-landscapes.yaml
+# Purpose: Split-decision input for DaedalusForge AssetOps: the five trigger questions and the
+#          attributes of the development, integration and operations landscapes.
+#          Read by tools/split_decision.py. Owned by the federation owner.
+# Guidelines: G-F15, G-F17
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+
+# A trigger fires at a boundary when the named attribute differs on the two sides.
+# "consider: true" marks a judgement trigger: it splits only with a recorded decision
+# of the autonomy board (listed under decidedSplits).
+triggers:
+  TR1:
+    attribute: legalOwner
+    name: Change of owner
+    question: Does the legal owner of the landscape change?
+  TR2:
+    attribute: trustZone
+    name: Change of trust zone
+    question: Does the classification or trust zone change?
+  TR3:
+    attribute: regulatoryRole
+    name: Change of regulatory role
+    question: Does the regulatory role of the party running this landscape change?
+  TR4:
+    attribute: agentsActInProduction
+    name: Different autonomy profile
+    question: Do agents act on production without per-action approval on one side only?
+    consider: true
+  TR5:
+    attribute: toolset
+    name: Change of toolset
+    question: Does the receiver impose its own toolset?
+
+application: assetops-platform
+coreInstance: daedalusforge-core
+
+dev:
+  legalOwner: daedalusforge
+  trustZone: standard
+  regulatoryRole: manufacturer
+  agentsActInProduction: false
+  toolset: github
+
+int:
+  legalOwner: daedalusforge
+  trustZone: standard
+  regulatoryRole: manufacturer
+  agentsActInProduction: false
+  toolset: github
+
+ops:
+  ch-saas:            # SaaS for mid-sized manufacturers, Switzerland North
+    legalOwner: daedalusforge
+    trustZone: standard
+    regulatoryRole: manufacturer
+    agentsActInProduction: true
+    toolset: github
+  eu-saas:            # same SaaS in an EU region - a region alone is not a trigger
+    legalOwner: daedalusforge
+    trustZone: standard
+    regulatoryRole: manufacturer
+    agentsActInProduction: true
+    toolset: github
+  atlantis:              # PaaS in Atlantis Healthcare's own Azure tenant
+    legalOwner: atlantis
+    trustZone: standard
+    regulatoryRole: operator
+    agentsActInProduction: false
+    toolset: github
+  ottalla:          # customer-hosted product edition, restricted OT zone, disconnected
+    legalOwner: ottalla
+    trustZone: restricted
+    regulatoryRole: operator
+    agentsActInProduction: false
+    toolset: github
+
+# Autonomy-board decision record AB-2027-03 (fictional): SaaS operations get their own
+# instance because the SRE agent will act at A3 in production.
+decidedSplits:
+  - ch-saas
+  - eu-saas
+
+# Instance names to use per group of landscapes (first landscape of a group wins).
+instanceNames:
+  ch-saas: ops-ch-saas
+  atlantis: ops-atlantis
+  ottalla: ops-ottalla

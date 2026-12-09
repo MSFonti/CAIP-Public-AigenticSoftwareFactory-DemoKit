@@ -1,0 +1,156 @@
+# Part 4 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: .github/workflows/f-int-ai-assurance.yml
+# Purpose: Assurance pipeline of the integration factory for one AssetOps release candidate:
+#          verify provenance and SBOM, read the Defender for Cloud model scan of the third-party model,
+#          run evaluations and red teaming on AssetOps Copilot, propose the trust level (A1), and stop
+#          at the protected environment "release-h4" where the release owner decides (H4).
+# Guidelines: G-A10, G-A11, G-L6-5, G-A9
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+# Notes: runs in the F-INT repository on isolated self-hosted runners; OIDC only, no client secret.
+#        Pin every action to a reviewed full commit SHA before use. The model-scan query is an
+#        assumption about Defender for Cloud assessment data; verify it against your tenant.
+name: f-int-ai-assurance
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Release identifier, e.g. assetops-3.4.0"
+        required: true
+      image:
+        description: "Container image with digest, e.g. daedalusforgecr.azurecr.io/assetops/scheduling@sha256:<digest>"
+        required: true
+      model_resource_id:
+        description: "Azure ML registry model resource ID of the third-party model to check"
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+  attestations: read
+
+concurrency:
+  group: f-int-${{ inputs.release }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: [self-hosted, f-int]
+    environment: int-evaluation
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify build provenance (signature and attestation)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p evidence
+          if gh attestation verify "oci://${{ inputs.image }}" --owner daedalusforge --format json > evidence/attestation.json; then
+            echo '{"verified": true, "contains_ai_components": true}' > evidence/provenance.json
+          else
+            echo '{"verified": false, "contains_ai_components": true}' > evidence/provenance.json
+          fi
+      - name: Re-scan the SBOM shipped with the release
+        run: |
+          trivy sbom passport/sbom.spdx.json --format json --output evidence/trivy.json
+          OPEN=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity=="CRITICAL" or .Severity=="HIGH")] | length' evidence/trivy.json)
+          VEXED=$(jq 'length' passport/vex-statements.json 2>/dev/null || echo 0)
+          REMAIN=$(( OPEN > VEXED ? OPEN - VEXED : 0 ))
+          echo "{\"rescanned\": true, \"open_critical_or_high_without_vex\": ${REMAIN}}" > evidence/sbom-scan.json
+      - name: Collect test, readiness and rollback evidence from the application passport
+        run: |
+          cp passport/tests.json evidence/tests.json
+          cp passport/readiness.json evidence/readiness.json
+          cp passport/rollback.json evidence/rollback.json
+      - uses: actions/upload-artifact@v4
+        with: { name: evidence-verify, path: evidence/, retention-days: 30 }
+
+  model-scan:
+    runs-on: [self-hosted, f-int]
+    environment: int-evaluation
+    steps:
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Read Defender for Cloud AI model scanning results for the supplier model
+        run: |
+          mkdir -p evidence
+          az graph query -q "securityresources
+            | where type == 'microsoft.security/assessments'
+            | where tolower(tostring(properties.resourceDetails.Id)) == tolower('${{ inputs.model_resource_id }}')
+            | extend sev = tolower(tostring(properties.metadata.severity)), state = tostring(properties.status.code)
+            | where state == 'Unhealthy'
+            | project sev" -o json > evidence/model-findings.json
+          MAX=$(jq -r '[.data[]?.sev] | if length==0 then "none" elif index("high") then "high" elif index("medium") then "medium" else "low" end' evidence/model-findings.json)
+          echo "{\"scanned\": true, \"max_severity\": \"${MAX}\", \"model\": \"${{ inputs.model_resource_id }}\"}" > evidence/model-scan.json
+      - uses: actions/upload-artifact@v4
+        with: { name: evidence-model, path: evidence/, retention-days: 30 }
+
+  ai-assurance:
+    runs-on: [self-hosted, f-int]
+    environment: int-evaluation
+    env:
+      AZURE_AI_PROJECT: ${{ secrets.AZURE_AI_PROJECT_ENDPOINT }}
+      AZURE_OPENAI_ENDPOINT: ${{ secrets.AZURE_OPENAI_ENDPOINT }}
+      AZURE_OPENAI_DEPLOYMENT: ${{ vars.EVAL_JUDGE_DEPLOYMENT }}
+      ASSETOPS_COPILOT_URL: ${{ vars.ASSETOPS_COPILOT_CANDIDATE_URL }}
+      ASSETOPS_COPILOT_SCOPE: ${{ vars.ASSETOPS_COPILOT_SCOPE }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Install evaluation SDK
+        run: python3 -m pip install --quiet "azure-ai-evaluation[redteam]>=1.18" azure-identity pyyaml
+      - name: Evaluations (groundedness, relevance, indirect prompt injection)
+        run: |
+          python3 assurance/evaluate_assetops_copilot.py \
+            --dataset assurance/datasets/assetops-copilot-eval.yaml \
+            --policy policies/trust-levels.yaml --out-dir evidence
+      - name: Red teaming with the AI Red Teaming Agent (preview)
+        if: always()
+        run: |
+          python3 assurance/redteam_assetops_copilot.py \
+            --policy policies/trust-levels.yaml --out-dir evidence --objectives 5
+      - name: Keep only allowlisted summaries
+        if: always()
+        run: find evidence -type f ! -name 'evaluation-summary.json' ! -name 'redteam-summary.json' -delete
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: evidence-ai, path: evidence/, retention-days: 30 }
+
+  trust-level:
+    needs: [verify, model-scan, ai-assurance]
+    if: always()
+    runs-on: [self-hosted, f-int]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: evidence-*, path: evidence, merge-multiple: true }
+      - name: Propose trust level and draft risk document (A1)
+        run: |
+          python3 -m pip install --quiet pyyaml
+          python3 assurance/assign_trust_level.py --policy policies/trust-levels.yaml \
+            --evidence-dir evidence --release "${{ inputs.release }}" --out-dir decision
+          cat decision/risk-document-draft.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: { name: trust-decision, path: decision/, retention-days: 90 }
+
+  release-decision:
+    needs: trust-level
+    runs-on: [self-hosted, f-int]
+    environment: release-h4            # protected: required reviewer = release owner (H4)
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: trust-decision, path: decision }
+      - name: Record the H4 decision in the passport evidence
+        run: |
+          jq --arg by "${{ github.actor }}" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '.decision = "accepted at H4" | .decided_by = $by | .decided_at = $at' \
+            decision/trust-level.json > decision/trust-level.final.json
+          jq -r '"Trust level \(.proposed_trust_level) confirmed by \(.decided_by)"' decision/trust-level.final.json
+      - uses: actions/upload-artifact@v4
+        with: { name: trust-decision-final, path: decision/trust-level.final.json, retention-days: 90 }   # long-term copy goes to the evidence ledger (CRA: at least ten years)

@@ -1,0 +1,50 @@
+{
+  "properties": {
+    "displayName": "DaedalusForge envelope limit: autoscale capacity of AssetOps scheduling at most 10 instances",
+    "description": "Enforces the bounded-scale-out task class of ENV-SRE-assetops-scheduling outside the model: any autoscale setting in scope whose minimum, default or maximum capacity exceeds the envelope limit is denied, whoever writes it. Raising the limit is an envelope change (H7).",
+    "mode": "All",
+    "metadata": {
+      "category": "DaedalusForge Software Factory",
+      "version": "1.0.0",
+      "guideline": "G-A3",
+      "source": "ENV-SRE-assetops-scheduling v1.2.0"
+    },
+    "parameters": {
+      "maxInstances": {
+        "type": "Integer",
+        "metadata": {
+          "displayName": "Maximum instances allowed by the envelope",
+          "description": "Value of limits.autoscale_maximum_max in the envelope."
+        },
+        "defaultValue": 10
+      }
+    },
+    "policyRule": {
+      "if": {
+        "allOf": [
+          { "field": "type", "equals": "Microsoft.Insights/autoscaleSettings" },
+          {
+            "anyOf": [
+              {
+                "count": {
+                  "field": "Microsoft.Insights/autoscaleSettings/profiles[*]",
+                  "where": {
+                    "anyOf": [
+                      { "value": "[int(current('Microsoft.Insights/autoscaleSettings/profiles[*].capacity.minimum'))]", "greater": "[parameters('maxInstances')]" },
+                      { "value": "[int(current('Microsoft.Insights/autoscaleSettings/profiles[*].capacity.maximum'))]", "greater": "[parameters('maxInstances')]" },
+                      { "value": "[int(current('Microsoft.Insights/autoscaleSettings/profiles[*].capacity.default'))]", "greater": "[parameters('maxInstances')]" }
+                    ]
+                  }
+                },
+                "greater": 0
+              }
+            ]
+          }
+        ]
+      },
+      "then": {
+        "effect": "deny"
+      }
+    }
+  }
+}

@@ -1,0 +1,153 @@
+# Part 7 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: .github/workflows/verify-partner-attestations.yml
+# Purpose: DaedalusForge entry gate for Fabrikam's T2 hand-over of Mobile Inspection. Pulls the transfer bundle with a
+#          read-only token, checks digests, verifies build provenance and SBOM attestations offline (Sigstore bundles
+#          shipped in the transfer bundle), pins the signer to Fabrikam's reusable workflow repository and writes the
+#          receiver-side exchange record. Acceptance (H8b) stays with a human: Luca Rossi, after this run.
+# Guidelines: G-F3, G-F2, G-F8, G-F20
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+#
+# Expected transfer bundle layout (pushed by Fabrikam with "oras push"):
+#   manifest.json                     {"release": "v2.3.0", "image": {"ref": "...", "digest": "sha256:..."}, "app": "mobile-inspection-v2.3.0.aab"}
+#   SHA256SUMS                        digests of every file below
+#   mobile-inspection-<release>.aab   mobile app package
+#   sbom.cdx.json                     CycloneDX SBOM
+#   passport.yaml                     application passport
+#   attestations/image.provenance.jsonl, attestations/app.provenance.jsonl, attestations/app.sbom.jsonl
+name: verify-partner-attestations
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Fabrikam release tag, for example v2.3.0"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  PARTNER_OWNER: fabrikam
+  SIGNER_REPO: fabrikam/factory-workflows
+  TRANSFER_REGISTRY: fabrikamtransfer.azurecr.io
+  BUNDLE_REPOSITORY: transfer/assetops-mobile-inspection
+  CONTRACT: XC-FAB
+
+jobs:
+  entry-gate:
+    runs-on: ubuntu-latest
+    environment: inbound-fabrikam        # holds the read-only registry token; expires with the contract
+    timeout-minutes: 20
+    steps:
+      - name: Validate release input
+        env:
+          RELEASE: ${{ inputs.release }}
+        run: |
+          [[ "$RELEASE" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "release must look like v1.2.3"; exit 1; }
+          echo "RELEASE=$RELEASE" >> "$GITHUB_ENV"
+
+      - name: Install ORAS
+        uses: oras-project/setup-oras@v1
+
+      - name: Pull transfer bundle with the read-only token
+        env:
+          REG_USER: ${{ vars.FABRIKAM_REGISTRY_USER }}
+          REG_TOKEN: ${{ secrets.FABRIKAM_REGISTRY_TOKEN }}
+        run: |
+          echo "$REG_TOKEN" | oras login "$TRANSFER_REGISTRY" --username "$REG_USER" --password-stdin
+          echo "$REG_TOKEN" | docker login "$TRANSFER_REGISTRY" --username "$REG_USER" --password-stdin
+          oras pull "$TRANSFER_REGISTRY/$BUNDLE_REPOSITORY:$RELEASE" --output inbound
+          ls -l inbound inbound/attestations
+
+      - name: Check file digests and manifest
+        working-directory: inbound
+        run: |
+          sha256sum --check --strict SHA256SUMS
+          test "$(jq -r '.release' manifest.json)" = "$RELEASE"
+
+      - name: Fetch Sigstore trusted root for offline verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh attestation trusted-root > trusted_root.jsonl
+
+      - name: Verify provenance of the API container image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p reports
+          IMAGE_REF=$(jq -r '.image.ref' inbound/manifest.json)
+          IMAGE_DIGEST=$(jq -r '.image.digest' inbound/manifest.json)
+          gh attestation verify "oci://${IMAGE_REF}@${IMAGE_DIGEST}" \
+            --owner "$PARTNER_OWNER" \
+            --signer-repo "$SIGNER_REPO" \
+            --source-ref "refs/tags/$RELEASE" \
+            --bundle inbound/attestations/image.provenance.jsonl \
+            --custom-trusted-root trusted_root.jsonl \
+            --deny-self-hosted-runners \
+            --format json > reports/image-provenance.json
+          echo "IMAGE_DIGEST=$IMAGE_DIGEST" >> "$GITHUB_ENV"
+
+      - name: Verify provenance of the mobile app package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APP=inbound/$(jq -r '.app' inbound/manifest.json)
+          gh attestation verify "$APP" \
+            --owner "$PARTNER_OWNER" \
+            --signer-repo "$SIGNER_REPO" \
+            --source-ref "refs/tags/$RELEASE" \
+            --bundle inbound/attestations/app.provenance.jsonl \
+            --custom-trusted-root trusted_root.jsonl \
+            --deny-self-hosted-runners \
+            --format json > reports/app-provenance.json
+          echo "APP_DIGEST=sha256:$(sha256sum "$APP" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+
+      - name: Verify the SBOM attestation and compare it with the shipped SBOM
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APP=inbound/$(jq -r '.app' inbound/manifest.json)
+          gh attestation verify "$APP" \
+            --owner "$PARTNER_OWNER" \
+            --signer-repo "$SIGNER_REPO" \
+            --predicate-type https://cyclonedx.org/bom \
+            --bundle inbound/attestations/app.sbom.jsonl \
+            --custom-trusted-root trusted_root.jsonl \
+            --format json > reports/app-sbom.json
+          jq -S '.[0].verificationResult.statement.predicate' reports/app-sbom.json > reports/attested-sbom.json
+          jq -S '.' inbound/sbom.cdx.json > reports/shipped-sbom.json
+          diff -q reports/attested-sbom.json reports/shipped-sbom.json
+
+      - name: Write receiver-side exchange record (decision pending H8b)
+        run: |
+          RECORD="reports/XR-$(date -u +%Y-%m-%d)-${{ github.run_id }}.yaml"
+          cat > "$RECORD" <<EOF
+          id: XR-$(date -u +%Y-%m-%d)-${{ github.run_id }}
+          contract: $CONTRACT
+          transferPoint: T2
+          direction: Fabrikam Engineering -> DaedalusForge AG
+          release: $RELEASE
+          objects:
+            - {type: container-image, digest: "$IMAGE_DIGEST"}
+            - {type: app-package, digest: "$APP_DIGEST"}
+            - {type: sbom, digest: "sha256:$(sha256sum inbound/sbom.cdx.json | cut -d' ' -f1)"}
+          verification:
+            digests: passed
+            provenance: passed (signer $SIGNER_REPO, source ref refs/tags/$RELEASE)
+            sbomAttestation: passed
+          performedBy: {pipeline: "${{ github.repository }}/${{ github.workflow }}", run: "${{ github.run_id }}"}
+          decision: {point: H8b, owner: Luca Rossi, status: pending}
+          EOF
+          cat "$RECORD"
+
+      - name: Upload verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: inbound-fabrikam-${{ inputs.release }}
+          path: |
+            reports/
+            inbound/manifest.json
+            inbound/passport.yaml
+          retention-days: 90

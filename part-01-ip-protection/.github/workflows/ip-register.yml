@@ -1,0 +1,75 @@
+# Part 1 · The AI-Driven Software Factory on Microsoft · Starter Kit
+# File: .github/workflows/ip-register.yml
+# Purpose: Nightly IP register from repository custom properties; stores Markdown, CSV and JSON
+#          in immutable Azure Blob Storage and uploads the CSV as the Sentinel watchlist source.
+# Guidelines: G-IP1, G-IP7, G-IP9
+# Status: illustrative sample – verify against current documentation (checked 2026-12-09). Provided as is, without warranty.
+#
+# Place in daedalusforge/factory-baseline. Replace <full-commit-sha> with the commit of the release named
+# in the comment. The storage container needs a time-based immutability policy (for example 10 years).
+name: ip-register
+
+on:
+  schedule:
+    - cron: "30 1 * * *"          # nightly 01:30 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write                 # OIDC to Azure, no client secret
+
+concurrency:
+  group: ip-register
+  cancel-in-progress: false
+
+jobs:
+  register:
+    runs-on: ubuntu-latest
+    environment: ip-register      # subject of the federated credential of the evidence writer identity
+    timeout-minutes: 15
+    steps:
+      - name: Check out factory-baseline
+        uses: actions/checkout@<full-commit-sha>                  # v6
+
+      - name: Mint a short-lived GitHub App token (custom properties read)
+        id: app
+        uses: actions/create-github-app-token@<full-commit-sha>   # v2
+        with:
+          app-id: ${{ vars.IP_REGISTER_APP_ID }}
+          private-key: ${{ secrets.IP_REGISTER_APP_KEY }}
+          owner: ${{ github.repository_owner }}
+
+      - name: Build the register
+        id: build
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          python3 scripts/ip_register.py --org "${{ github.repository_owner }}" --out register
+          echo "gaps=$(python3 -c 'import json;print(json.load(open("register/summary.json"))["with_gaps"])')" >> "$GITHUB_OUTPUT"
+          cat register/ip-register.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Sign in to Azure with OIDC
+        uses: azure/login@<full-commit-sha>                       # v2
+        with:
+          client-id: ${{ vars.AZ_CLIENT_ID }}
+          tenant-id: ${{ vars.AZ_TENANT_ID }}
+          subscription-id: ${{ vars.AZ_SUBSCRIPTION_ID }}
+
+      - name: Store this register version in immutable storage
+        env:
+          ACCOUNT: ${{ vars.EVIDENCE_STORAGE_ACCOUNT }}
+        run: |
+          stamp="$(date -u +%Y-%m-%dT%H%MZ)"
+          for f in ip-register.md ip-register.csv ip-register.json summary.json; do
+            az storage blob upload --auth-mode login --account-name "$ACCOUNT" \
+              --container-name ip-register --name "${stamp}/${f}" --file "register/${f}" --only-show-errors
+          done
+          # stable name for the Sentinel watchlist refresh job
+          az storage blob upload --auth-mode login --account-name "$ACCOUNT" \
+            --container-name ip-register-latest --name ip-register.csv --file register/ip-register.csv \
+            --overwrite --only-show-errors
+
+      - name: Flag gaps (fail closed, G-IP9)
+        if: steps.build.outputs.gaps != '0'
+        run: |
+          echo "::warning title=IP register gaps::${{ steps.build.outputs.gaps }} repositories are unclassified and handled as crown jewels"
